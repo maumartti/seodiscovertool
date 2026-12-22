@@ -11,22 +11,42 @@ function apiError(data){
 }
 const menu=document.querySelector('.mobilemenu');menu?.addEventListener('click',()=>{const open=$('navlinks').classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});
 const form=$('tool-form'), mode=document.querySelector('[data-tool]')?.dataset.tool;
-// Use the catalogue generated at deployment, without another paid API request.
+// Country selects its primary Labs language automatically; other languages can use Google Ads.
 const countrySelect=$('country'), languageSelect=$('language');
+const adsWarning=()=>t('Google Ads data: volume, CPC and ad competition; organic KD and intent are unavailable. Estimated request cost: $0.09.','Datos de Google Ads: volumen, CPC y competencia publicitaria; KD orgánico e intención no disponibles. Costo estimado: $0.09.');
+const difficultyUnavailable=()=>t('Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
+function selectedLanguageSource(){
+ const option=countrySelect?.selectedOptions[0];
+ if(!option||!languageSelect)return '';
+ try{
+  const labs=JSON.parse(option.dataset.languages||'{}'),ads=JSON.parse(option.dataset.adsLanguages||'{}');
+  return Object.hasOwn(labs,languageSelect.value)?'labs':Object.hasOwn(ads,languageSelect.value)?'google_ads':'';
+ }catch{return ''}
+}
 if(countrySelect&&languageSelect){
- const display=(kind,code,fallback)=>{try{return new Intl.DisplayNames([fmtLocale],{type:kind}).of(code)||fallback}catch{return fallback}};
+ const display=(kind,code,fallback)=>{try{return new Intl.DisplayNames([fmtLocale],{type:kind}).of(code.replaceAll('_','-'))||fallback}catch{return fallback}};
  const selected=countrySelect.value;
  const countryOptions=Array.from(countrySelect.options);
  countryOptions.forEach(option=>{option.textContent=display('region',option.dataset.iso,option.textContent)});
  countryOptions.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));
  countrySelect.replaceChildren(...countryOptions);countrySelect.value=selected;
- function updateSearchLanguages(){
-  const current=languageSelect.value;let languages={};try{languages=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}')}catch{}
-  const options=Object.entries(languages).map(([code,name])=>{const option=document.createElement('option');option.value=code;option.textContent=display('language',code,name);return option});
-  options.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));languageSelect.replaceChildren(...options);
-  languageSelect.value=Object.hasOwn(languages,current)?current:Object.hasOwn(languages,locale)?locale:(options[0]?.value||'');
+ function updateLanguageNotice(){
+  const ads=selectedLanguageSource()==='google_ads', note=$('language-note'), kd=$('maxkd');
+  if(note){note.hidden=!ads;note.textContent=ads?(mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
+  if(kd){if(ads)kd.value='100';kd.disabled=ads;}
+  const submit=$('submit-tool');if(submit)submit.disabled=ads&&mode==='difficulty';
  }
- countrySelect.addEventListener('change',updateSearchLanguages);updateSearchLanguages();
+ function updateSearchLanguages(){
+  let labs={},ads={};try{labs=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}');ads=JSON.parse(countrySelect.selectedOptions[0]?.dataset.adsLanguages||'{}')}catch{}
+  const options=Object.entries({...ads,...labs}).map(([code,name])=>{const option=document.createElement('option');option.value=code;option.textContent=display('language',code,name);return option});
+  options.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));languageSelect.replaceChildren(...options);
+  // Choose the first provider-supported local language, not the previous country's language.
+  const primary=countrySelect.selectedOptions[0]?.dataset.primaryLanguage;languageSelect.value=Object.hasOwn(labs,primary)?primary:(Object.keys(labs)[0]||options[0]?.value||'');
+  updateLanguageNotice();
+ }
+ countrySelect.addEventListener('change',updateSearchLanguages);
+ languageSelect.addEventListener('change',updateLanguageNotice);
+ updateSearchLanguages();
 }
 
 const metricHelp={
@@ -84,7 +104,7 @@ function tableMeta(data){
  const sorted=rows.slice().sort((a,b)=>{let av=a[sort.key],bv=b[sort.key];if(av==null)return bv==null?0:1;if(bv==null)return -1;return sort.dir*(typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv)))});
  const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
  const header=cols.map(([key,label])=>'<th data-metric="'+key+'"><span class="metric-heading">'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'<button type="button" class="metric-info" aria-label="'+esc(t('About this metric','Acerca de esta métrica')+': '+label)+'" aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>').join('');
- const html='<div class="metrics"><div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div><div class="metric"><small>'+t('Request cost','Costo de consulta')+'</small><strong>'+ (data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
+ const html=(data.source==='google_ads'?'<div class="notice">'+esc(adsWarning())+'</div>':'')+'<div class="metrics"><div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div><div class="metric"><small>'+t('Request cost','Costo de consulta')+'</small><strong>'+ (data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
  const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
  show(html,rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
@@ -94,8 +114,11 @@ async function submit(e){
   if(['ideas','volume','difficulty'].includes(mode)){
    const keyword=val('keyword');const min=Number(val('minvol')||0),max=Number(val('maxkd')||100);
    if(mode==='ideas'&&(!Number.isInteger(min)||min<0||!Number.isInteger(max)||max<0||max>100))throw Error(t('Use a nonnegative volume and difficulty from 0 to 100.','Usa volumen no negativo y dificultad de 0 a 100.'));
+   const ads=selectedLanguageSource()==='google_ads';
+   if(ads&&mode==='difficulty')throw Error(difficultyUnavailable());
+   if(ads&&!window.confirm(adsWarning()+' '+t('Continue?','¿Continuar?')))return;
    status(t('Retrieving keyword data…','Consultando datos de palabras clave…'));
-   const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,keyword,country:Number(val('country')),language:val('language'),limit:Number(val('limit')||10),minvol:min,maxkd:max,access:val('access')})});
+   const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,keyword,country:Number(val('country')),language:val('language'),limit:Number(val('limit')||10),minvol:min,maxkd:ads?100:max,access:val('access'),ads_confirmed:ads})});
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    if(!response.ok||!data.ok)throw Error(apiError(data));
    rows=data.items;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};tableMeta(data);status(data.cached?t('Loaded from cache; no new provider charge.','Cargado de caché; sin nuevo cargo.'):t('Research complete.','Consulta completada.'));
@@ -119,7 +142,7 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
- }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=false}
+ }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=mode==='difficulty'&&selectedLanguageSource()==='google_ads'}
 }
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});

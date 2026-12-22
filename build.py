@@ -21,7 +21,7 @@ FALLBACK_LOCATIONS=[
 def catalogue():
  source=os.environ.get('SEO_LOCATIONS_FILE')
  if source: return json.loads(Path(source).read_text(encoding='utf-8'))
- return [{'code':code,'iso':iso,'name':name,'languages':langs} for code,iso,name,langs in FALLBACK_LOCATIONS]
+ return [{'code':code,'iso':iso,'name':name,'languages':langs,'ads_languages':{'en':'English','es':'Spanish','de':'German','fr':'French','it':'Italian','pt':'Portuguese'}} for code,iso,name,langs in FALLBACK_LOCATIONS]
 LOCATIONS=catalogue()
 DEFAULT_COUNTRY={'en':2840,'es':2724,'de':2276,'fr':2250,'it':2380,'pt':2076}
 ICONS={
@@ -102,10 +102,10 @@ def toolpage(l,a):
   labels={'ideas':x('Seed keyword','Palabra clave inicial'),'volume':x('Keywords (one per line, maximum 10)','Palabras (una por línea, máximo 10)'),'difficulty':x('Keywords (one per line, maximum 10)','Palabras (una por línea, máximo 10)')}
   f=field(labels[mode],'keyword',kind='text' if mode=='ideas' else 'textarea',full=True,placeholder=x('e.g. project management software','ej. software de gestión'),required=True)
   default=next((row for row in LOCATIONS if row['code']==DEFAULT_COUNTRY[l]),LOCATIONS[0])
-  country_options=''.join(f'<option value="{row["code"]}" data-iso="{h(row["iso"])}" data-languages="{h(json.dumps(row["languages"],ensure_ascii=False))}" {"selected" if row["code"]==default["code"] else ""}>{h(row["name"])}</option>' for row in sorted(LOCATIONS,key=lambda r:r['name'].casefold()))
-  selected_lang=l if l in default['languages'] else next(iter(default['languages']))
-  language_options=''.join(f'<option value="{h(code)}" {"selected" if code==selected_lang else ""}>{h(name)}</option>' for code,name in default['languages'].items())
-  f+=f'<div class="field"><label for="country">{x("Country","País")}</label><select id="country" required>{country_options}</select></div><div class="field"><label for="language">{x("Search language","Idioma de búsqueda")}</label><select id="language" required>{language_options}</select></div>' 
+  country_options=''.join(f'<option value="{row["code"]}" data-iso="{h(row["iso"])}" data-primary-language="{h(row.get("primary_language",next(iter(row["languages"]))))}" data-languages="{h(json.dumps(row["languages"],ensure_ascii=False))}" data-ads-languages="{h(json.dumps(row.get("ads_languages",{}),ensure_ascii=False))}" {"selected" if row["code"]==default["code"] else ""}>{h(row["name"])}</option>' for row in sorted(LOCATIONS,key=lambda r:r['name'].casefold()))
+  selected_lang=default.get('primary_language',next(iter(default['languages'])))
+  language_options=''.join(f'<option value="{h(code)}" {"selected" if code==selected_lang else ""}>{h(name)}</option>' for code,name in (default.get('ads_languages',{}) | default['languages']).items())
+  f+=f'<div class="field"><label for="country">{x("Country","País")}</label><select id="country" required>{country_options}</select></div><div class="field"><label for="language">{x("Search language","Idioma de búsqueda")}</label><select id="language" required>{language_options}</select></div><p class="subtle field full" id="language-note" role="status" hidden></p>' 
   if mode=='ideas':
    f+=f'<div class="field"><label for="limit">{x("Maximum results","Máximo de resultados")}</label><select id="limit"><option>10</option><option>20</option><option>50</option><option>100</option></select></div>'+field(x('Minimum search volume','Volumen mínimo'),'minvol','0','number')+field(x('Maximum organic difficulty','Dificultad orgánica máxima'),'maxkd','100','number')
   f+=field(x('Private beta access code','Código de acceso beta'),'access',kind='password',full=True,required=True)

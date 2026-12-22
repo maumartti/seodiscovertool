@@ -28,36 +28,43 @@ if (!in_array($mode,['ideas','volume','difficulty'],true)) fail(400,'Invalid too
 $country = $in['country'] ?? null; $language = $in['language'] ?? null;
 $locations=json_decode((string)@file_get_contents(__DIR__.'/assets/locations.json'),true);
 if (!is_array($locations) || count($locations)<20) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
-$validLocation=false;
+$source=null;
 if (is_int($country) && is_string($language)) {
     foreach ($locations as $row) {
-        if (($row['code']??null)===$country && isset($row['languages'][$language])) {
-            $validLocation=true;
+        if (($row['code']??null)===$country) {
+            if (isset($row['languages'][$language])) $source='labs';
+            elseif (isset($row['ads_languages'][$language])) $source='google_ads';
             break;
         }
     }
 }
-if (!$validLocation) fail(400,'Invalid country or language.','País o idioma inválido.');
+if ($source===null) fail(400,'Invalid country or language.','País o idioma inválido.');
+if ($source==='google_ads' && $mode==='difficulty') fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
+if ($source==='google_ads' && ($in['ads_confirmed']??null)!==true) fail(422,'Confirm the Google Ads estimate before requesting data.','Confirma el costo estimado de Google Ads antes de consultar los datos.');
 $keyword = $in['keyword'] ?? null;
 if (!is_string($keyword) || strlen($keyword)>3500 || trim($keyword)==='') fail(400,'Enter a keyword.','Ingresa palabras clave.');
 $keywords = $mode==='ideas' ? [trim($keyword)] : array_values(array_unique(array_filter(array_map('trim',preg_split('/\R/u',$keyword) ?: []),fn($x)=>$x!=='')));
 if (count($keywords)<1 || count($keywords)>10 || array_filter($keywords,fn($k)=>strlen($k)>300||preg_match('/[\x00-\x1f]/',$k))) fail(400,'Enter up to 10 short keywords.','Ingresa hasta 10 palabras clave cortas.');
 $task=['keywords'=>$keywords,'location_code'=>$country,'language_code'=>$language];
-$endpoint='keyword_overview';
-$limit=count($keywords);
+$endpoint=$source==='labs'?'keyword_overview':'search_volume';
+$limit=count($keywords);$min=0;
 if ($mode==='ideas') {
-    $endpoint='keyword_ideas';
+    $endpoint=$source==='labs'?'keyword_ideas':'keywords_for_keywords';
     $limit=$in['limit']??10; $min=$in['minvol']??0; $max=$in['maxkd']??100;
     if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
-    $task['limit']=$limit; $filters=[];
-    if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
-    if($max<100){if($filters)$filters[]='and';$filters[]=['keyword_properties.keyword_difficulty','<=',$max];}
-    if(count($filters)===1)$task['filters']=$filters[0];elseif($filters)$task['filters']=$filters;
+    if ($source==='labs') {
+        $task['limit']=$limit; $filters=[];
+        if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
+        if($max<100){if($filters)$filters[]='and';$filters[]=['keyword_properties.keyword_difficulty','<=',$max];}
+        if(count($filters)===1)$task['filters']=$filters[0];elseif($filters)$task['filters']=$filters;
+    } elseif($max<100) fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
 }
+if ($source==='google_ads') $task['search_partners']=false;
+$apiPath=$source==='labs'?'dataforseo_labs/google/':'keywords_data/google_ads/';
 $dir='/var/lib/seodiscovertool';
 if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
 $cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
-$cachePath=$dir.'/cache-'.hash('sha256',json_encode([$endpoint,$task])).'.json';
+$cachePath=$dir.'/cache-'.hash('sha256',json_encode([$source,$endpoint,$task,$limit,$min])).'.json';
 // Serialize paid calls, including budget reservation, across PHP workers.
 $lock=@fopen($dir.'/budget.lock','c');
 if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
@@ -73,16 +80,16 @@ if(is_file($ledger)){
     if(!is_array($existing)||!isset($existing['reserved'])||!is_numeric($existing['reserved'])) fail(503,'Budget log needs repair.','El registro de presupuesto requiere revisión.');
     $spent=(float)$existing['reserved'];
 }
-$estimate=0.012+0.00012*$limit;
+$estimate=$source==='google_ads'?0.09:0.012+0.00012*$limit;
 // 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
 // Conservative fixed limit of 10 non-cached requests per UTC day.
-$reserve=max(0.05,$estimate);
+$reserve=$source==='google_ads'?max(0.10,$estimate):max(0.05,$estimate);
 if($spent+$reserve>0.5000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
 function saveLedger(string $path,float $amount): bool{
     $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false && rename($tmp,$path);
 }
 if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
-$ch=curl_init('https://api.dataforseo.com/v3/dataforseo_labs/google/'.$endpoint.'/live');
+$ch=curl_init('https://api.dataforseo.com/v3/'.$apiPath.$endpoint.'/live');
 curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>trim($creds),CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
 $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
 $data=is_string($body)?json_decode($body,true):null;
@@ -90,12 +97,24 @@ if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget 
 $cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
 if($cost!==null && !saveLedger($ledger,$spent+max($reserve,$cost))) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
 if(($data['status_code']??null)!==20000||($data['tasks'][0]['status_code']??null)!==20000) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').');
-$result=$data['tasks'][0]['result'][0]??[];
 $items=[];
-foreach(($result['items']??[]) as $item){
-    $info=$item['keyword_info']??[]; $props=$item['keyword_properties']??[];
-    $items[]=['keyword'=>(string)($item['keyword']??''),'volume'=>$info['search_volume']??null,'kd'=>$props['keyword_difficulty']??null,'cpc'=>$info['cpc']??null,'ads'=>$info['competition_level']??null,'intent'=>$item['search_intent_info']['main_intent']??null,'history'=>array_slice(is_array($info['monthly_searches']??null)?$info['monthly_searches']:[],0,12)];
+if ($source==='google_ads') {
+    $result=$data['tasks'][0]['result']??[];
+    foreach($result as $item) {
+        if (!is_array($item)||!isset($item['keyword'])) continue;
+        if ($mode==='ideas' && $min>0 && (!is_numeric($item['search_volume']??null)||$item['search_volume']<$min)) continue;
+        $items[]=['keyword'=>(string)$item['keyword'],'volume'=>$item['search_volume']??null,'kd'=>null,'cpc'=>$item['cpc']??null,'ads'=>$item['competition']??null,'intent'=>null,'history'=>array_slice(is_array($item['monthly_searches']??null)?$item['monthly_searches']:[],0,12)];
+    }
+    $total=count($items);
+    if ($mode==='ideas') $items=array_slice($items,0,$limit);
+} else {
+    $result=$data['tasks'][0]['result'][0]??[];
+    foreach(($result['items']??[]) as $item){
+        $info=$item['keyword_info']??[]; $props=$item['keyword_properties']??[];
+        $items[]=['keyword'=>(string)($item['keyword']??''),'volume'=>$info['search_volume']??null,'kd'=>$props['keyword_difficulty']??null,'cpc'=>$info['cpc']??null,'ads'=>$info['competition_level']??null,'intent'=>$item['search_intent_info']['main_intent']??null,'history'=>array_slice(is_array($info['monthly_searches']??null)?$info['monthly_searches']:[],0,12)];
+    }
+    $total=$result['total_count']??count($items);
 }
-$out=['ok'=>true,'items'=>$items,'total'=>$result['total_count']??count($items),'cost'=>$cost,'cached'=>false];
+$out=['ok'=>true,'items'=>$items,'total'=>$total,'cost'=>$cost,'cached'=>false,'source'=>$source];
 if($cacheEnabled) @file_put_contents($cachePath,json_encode($out,JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX);
 respond(200,$out);

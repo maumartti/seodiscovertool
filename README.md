@@ -45,3 +45,5 @@ python3 sync_locations.py --force
 bash deploy.sh
 ```
 Hover over the result-table column headings for descriptions of SEO metrics; the info button also works by keyboard or touch without changing sorting.
+
+For a country/language combination unavailable in DataForSEO Labs, Keyword Explorer and Keyword Volume Checker can use the Google Ads live API. The deployment also synchronizes the free Google Ads locations and languages catalogues, so only supported options are offered. The preferred local language is selected when a country changes. A cross-language Ads request requires a confirmation (published estimate $0.09 per task, reserve $0.10); KD and intent are unavailable and organic difficulty filtering is disabled. The difficulty-only tool does not send a paid request for an unsupported Labs combination. Google Ads suggestions are filtered by minimum volume and sliced to the user's requested row limit on the server. Source is identified in results; actual provider cost is displayed. Live Ads pricing: https://dataforseo.com/pricing/keywords-data/google-ads.
