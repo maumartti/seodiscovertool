@@ -11,13 +11,69 @@ function apiError(data){
 }
 const menu=document.querySelector('.mobilemenu');menu?.addEventListener('click',()=>{const open=$('navlinks').classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});
 const form=$('tool-form'), mode=document.querySelector('[data-tool]')?.dataset.tool;
+// Use the catalogue generated at deployment, without another paid API request.
+const countrySelect=$('country'), languageSelect=$('language');
+if(countrySelect&&languageSelect){
+ const display=(kind,code,fallback)=>{try{return new Intl.DisplayNames([fmtLocale],{type:kind}).of(code)||fallback}catch{return fallback}};
+ const selected=countrySelect.value;
+ const countryOptions=Array.from(countrySelect.options);
+ countryOptions.forEach(option=>{option.textContent=display('region',option.dataset.iso,option.textContent)});
+ countryOptions.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));
+ countrySelect.replaceChildren(...countryOptions);countrySelect.value=selected;
+ function updateSearchLanguages(){
+  const current=languageSelect.value;let languages={};try{languages=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}')}catch{}
+  const options=Object.entries(languages).map(([code,name])=>{const option=document.createElement('option');option.value=code;option.textContent=display('language',code,name);return option});
+  options.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));languageSelect.replaceChildren(...options);
+  languageSelect.value=Object.hasOwn(languages,current)?current:Object.hasOwn(languages,locale)?locale:(options[0]?.value||'');
+ }
+ countrySelect.addEventListener('change',updateSearchLanguages);updateSearchLanguages();
+}
+
+const metricHelp={
+ keyword:t('The search term being analyzed.','El término de búsqueda analizado.'),
+ volume:t('Estimated average monthly Google searches for the selected country and language.','Promedio estimado de búsquedas mensuales en Google para el país e idioma seleccionados.'),
+ kd:t("Organic keyword difficulty from 0 to 100. Lower values generally indicate easier competition for Google's first page. This is a DataForSEO estimate, not a ranking guarantee.",'Dificultad orgánica de 0 a 100. Los valores bajos suelen indicar menor competencia para aparecer en la primera página de Google. Es una estimación de DataForSEO, no una garantía de posicionamiento.'),
+ cpc:t('Estimated cost per click in Google Ads, in USD. It is not the price of this SEO query.','Costo estimado por clic en Google Ads, en USD. No es el costo de esta consulta SEO.'),
+ ads:t('Competition among advertisers bidding on the keyword in Google Ads. It is not organic SEO difficulty.','Competencia entre los anunciantes que pujan por la palabra clave en Google Ads. No es la dificultad SEO orgánica.'),
+ intent:t('Likely goal behind the search: informational, commercial, transactional or navigational.','Objetivo probable de la búsqueda: informativo, comercial, transaccional o navegacional.'),
+ trend:t('Monthly search volume history, when available. Taller bars represent more searches.','Historial mensual de volumen de búsqueda, cuando está disponible. Las barras más altas representan más búsquedas.')
+};
+let metricTooltip=null,tooltipAnchor=null;
+function hideMetricTooltip(){
+ if(metricTooltip)metricTooltip.hidden=true;
+ if(tooltipAnchor)tooltipAnchor.setAttribute('aria-expanded','false');
+ tooltipAnchor=null;
+}
+function showMetricTooltip(anchor,key){
+ hideMetricTooltip();
+ if(!metricTooltip){metricTooltip=document.createElement('div');metricTooltip.id='metric-tooltip';metricTooltip.className='metric-tooltip';metricTooltip.setAttribute('role','tooltip');document.body.append(metricTooltip)}
+ metricTooltip.textContent=metricHelp[key]||'';metricTooltip.hidden=false;tooltipAnchor=anchor;anchor.setAttribute('aria-expanded','true');
+ const rect=anchor.closest('th').getBoundingClientRect(),tip=metricTooltip.getBoundingClientRect(),margin=10;
+ const left=Math.max(margin,Math.min(rect.left+rect.width/2-tip.width/2,window.innerWidth-tip.width-margin));
+ let top=rect.top-tip.height-8;if(top<margin)top=rect.bottom+8;
+ metricTooltip.style.left=left+'px';metricTooltip.style.top=Math.max(margin,Math.min(top,window.innerHeight-tip.height-margin))+'px';
+}
+function bindMetricTooltips(){
+ const ths=$('result-content').querySelectorAll('[data-metric]');
+ ths.forEach(th=>{
+  const key=th.dataset.metric,info=th.querySelector('.metric-info');
+  th.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')showMetricTooltip(info,key)});
+  th.addEventListener('pointerleave',()=>{if(document.activeElement!==info)hideMetricTooltip()});
+  info.addEventListener('focus',()=>showMetricTooltip(info,key));
+  info.addEventListener('blur',hideMetricTooltip);
+  info.addEventListener('click',e=>{e.stopPropagation();showMetricTooltip(info,key)});
+  info.addEventListener('keydown',e=>{if(e.key==='Escape'){hideMetricTooltip();e.stopPropagation()}});
+ });
+}
+if(typeof window!=='undefined'){window.addEventListener('scroll',hideMetricTooltip,true);window.addEventListener('resize',hideMetricTooltip);document.addEventListener('pointerdown',e=>{if(!e.target.closest('.metric-info')&&!e.target.closest('[data-metric]'))hideMetricTooltip()});}
+
 let output='',filename='',rows=[],sort={key:'volume',dir:-1};
 const val=id=>$(id)?.value.trim()??'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null?'—':Number(n).toLocaleString(fmtLocale);
 const money=n=>n==null?'—':'$'+Number(n).toFixed(2);
 function absoluteUrl(s){let u;try{u=new URL(s)}catch{throw Error(t('Enter a valid absolute URL.','Ingresa una URL absoluta válida.'))}if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error(t('Use an HTTP or HTTPS URL without credentials.','Usa una URL HTTP o HTTPS sin credenciales.'));return u.href}
-function show(html,text='',file='result.txt'){$('results').hidden=false;$('result-content').innerHTML=html;output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
+function show(html,text='',file='result.txt'){hideMetricTooltip();$('results').hidden=false;$('result-content').innerHTML=html;output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
 function code(text,file){show('<pre class="output">'+esc(text)+'</pre>',text,file)}
 function status(msg,err=false){$('status').textContent=msg;$('status').className=err?'notice error':'subtle'}
 function words(s){return s.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]}
@@ -27,10 +83,10 @@ function tableMeta(data){
  const cols=[['keyword',t('Keyword','Palabra clave')],['volume',t('Volume','Volumen')],['kd','KD'],['cpc','CPC'],['ads',t('Ads competition','Competencia Ads')],['intent',t('Intent','Intención')],['trend',t('Trend','Tendencia')]];
  const sorted=rows.slice().sort((a,b)=>{let av=a[sort.key],bv=b[sort.key];if(av==null)return bv==null?0:1;if(bv==null)return -1;return sort.dir*(typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv)))});
  const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
- const header=cols.map(([key,label])=>'<th>'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'</th>').join('');
+ const header=cols.map(([key,label])=>'<th data-metric="'+key+'"><span class="metric-heading">'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'<button type="button" class="metric-info" aria-label="'+esc(t('About this metric','Acerca de esta métrica')+': '+label)+'" aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>').join('');
  const html='<div class="metrics"><div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div><div class="metric"><small>'+t('Request cost','Costo de consulta')+'</small><strong>'+ (data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
  const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
- show(html,rows.length?csv:'','keywords.csv');$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
+ show(html,rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
 async function submit(e){
  e.preventDefault();$('results').hidden=true;status('');const button=$('submit-tool');button.disabled=true;

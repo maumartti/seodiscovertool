@@ -16,3 +16,10 @@
 @media(max-width:1100px){.navright .button{display:none}.nav{gap:16px}}
 @media(max-width:900px){.navlinks{display:none;position:absolute;left:0;right:0;top:76px;background:white;padding:18px;box-shadow:var(--shadow);border-bottom:1px solid var(--line);flex-direction:column;align-items:start}.navlinks.open{display:flex}.mobilemenu{display:grid;place-items:center;background:white;border:1px solid var(--line);border-radius:8px;width:36px;height:36px;color:var(--navy)}}
 @media(max-width:760px){.navlinks{top:65px}.lang-picker>summary{padding:7px}}
+
+/* Metric explanations are shown on desktop hover without changing table sorting. */
+.metric-heading{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.metric-info{display:inline-grid;place-items:center;width:16px;height:16px;padding:0;border:1px solid #9aabc3;border-radius:50%;background:transparent;color:#637895;font-family:Georgia,serif;font-size:11px;font-weight:bold;line-height:1;cursor:help}
+.metric-info:hover,.metric-info:focus-visible,.metric-info[aria-expanded=true]{border-color:var(--blue);color:var(--blue);background:var(--light)}
+.metric-tooltip{position:fixed;z-index:1000;max-width:min(300px,calc(100vw - 20px));width:max-content;background:#142d54;color:white;box-shadow:0 7px 25px #142d5435;border-radius:8px;padding:10px 13px;font-size:13px;line-height:1.5;font-weight:450;white-space:normal;pointer-events:none}
+@media(hover:none){.metric-info{width:24px;height:24px;font-size:13px}}

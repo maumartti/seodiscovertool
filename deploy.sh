@@ -7,10 +7,15 @@ WEBROOT=/var/www/seodiscovertool
 CONFIG=/etc/seodiscovertool
 STATE=/var/lib/seodiscovertool
 if [ ! -s "$CONFIG/dataforseo.credentials" ]; then echo "Missing API credentials at $CONFIG/dataforseo.credentials"; exit 1; fi
-python3 build.py
 install -d -m 0750 -o root -g www-data "$CONFIG"
 chown root:www-data "$CONFIG/dataforseo.credentials"
 chmod 0640 "$CONFIG/dataforseo.credentials"
+# Refresh the no-cost location catalogue at most once every seven days.
+# If first sync fails, stop before copying public files.
+python3 sync_locations.py --credentials "$CONFIG/dataforseo.credentials" --output "$CONFIG/locations.json"
+chown root:www-data "$CONFIG/locations.json"
+chmod 0640 "$CONFIG/locations.json"
+SEO_LOCATIONS_FILE="$CONFIG/locations.json" python3 build.py
 if [ ! -s "$CONFIG/beta.secret" ]; then
   umask 027
   openssl rand -hex 24 > "$CONFIG/beta.secret"

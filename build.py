@@ -2,7 +2,7 @@
 """Generate multilingual, independently indexable pages; no dependencies."""
 from pathlib import Path
 from html import escape as h
-import shutil, json
+import shutil, json, os
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/'public'
 DOMAIN='https://seodiscovertool.com'
@@ -15,7 +15,14 @@ for line in (ROOT/'translations.tsv').read_text(encoding='utf-8').splitlines():
  for locale,value in zip(NEW_LANGS,values):
   if key in TRANSLATIONS[locale] or not value: raise ValueError(f'Invalid translation: {locale} {key}')
   TRANSLATIONS[locale][key]=value
-COUNTRIES=[(2840,'United States','Estados Unidos'),(2826,'United Kingdom','Reino Unido'),(2124,'Canada','Canadá'),(2036,'Australia','Australia'),(2484,'Mexico','México'),(2724,'Spain','España'),(2276,'Germany','Alemania'),(2250,'France','Francia'),(2380,'Italy','Italia'),(2620,'Portugal','Portugal'),(2076,'Brazil','Brasil')]
+# Offline preview only. Production deploy synchronizes the full provider catalogue.
+FALLBACK_LOCATIONS=[
+ (2840,'US','United States',{'en':'English','es':'Spanish'}),(2826,'GB','United Kingdom',{'en':'English'}),(2124,'CA','Canada',{'en':'English','fr':'French'}),(2036,'AU','Australia',{'en':'English'}),(2484,'MX','Mexico',{'es':'Spanish'}),(2724,'ES','Spain',{'es':'Spanish'}),(2276,'DE','Germany',{'de':'German'}),(2250,'FR','France',{'fr':'French'}),(2380,'IT','Italy',{'it':'Italian'}),(2620,'PT','Portugal',{'pt':'Portuguese'}),(2076,'BR','Brazil',{'pt':'Portuguese'}),(2858,'UY','Uruguay',{'es':'Spanish'})]
+def catalogue():
+ source=os.environ.get('SEO_LOCATIONS_FILE')
+ if source: return json.loads(Path(source).read_text(encoding='utf-8'))
+ return [{'code':code,'iso':iso,'name':name,'languages':langs} for code,iso,name,langs in FALLBACK_LOCATIONS]
+LOCATIONS=catalogue()
 DEFAULT_COUNTRY={'en':2840,'es':2724,'de':2276,'fr':2250,'it':2380,'pt':2076}
 ICONS={
 'logo':'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M6.5 13l3-4 3 2 3-5"/>',
@@ -94,9 +101,11 @@ def toolpage(l,a):
  if live:
   labels={'ideas':x('Seed keyword','Palabra clave inicial'),'volume':x('Keywords (one per line, maximum 10)','Palabras (una por línea, máximo 10)'),'difficulty':x('Keywords (one per line, maximum 10)','Palabras (una por línea, máximo 10)')}
   f=field(labels[mode],'keyword',kind='text' if mode=='ideas' else 'textarea',full=True,placeholder=x('e.g. project management software','ej. software de gestión'),required=True)
-  country_options=''.join(f'<option value="{code}" {"selected" if code==DEFAULT_COUNTRY[l] else ""}>{h(t(en,es,l))}</option>' for code,en,es in COUNTRIES)
-  language_options=''.join(f'<option value="{code}" {"selected" if code==l else ""}>{name}</option>' for code,name in LANGUAGES.items())
-  f+=f'<div class="field"><label for="country">{x("Country","País")}</label><select id="country">{country_options}</select></div><div class="field"><label for="language">{x("Search language","Idioma de búsqueda")}</label><select id="language">{language_options}</select></div>' 
+  default=next((row for row in LOCATIONS if row['code']==DEFAULT_COUNTRY[l]),LOCATIONS[0])
+  country_options=''.join(f'<option value="{row["code"]}" data-iso="{h(row["iso"])}" data-languages="{h(json.dumps(row["languages"],ensure_ascii=False))}" {"selected" if row["code"]==default["code"] else ""}>{h(row["name"])}</option>' for row in sorted(LOCATIONS,key=lambda r:r['name'].casefold()))
+  selected_lang=l if l in default['languages'] else next(iter(default['languages']))
+  language_options=''.join(f'<option value="{h(code)}" {"selected" if code==selected_lang else ""}>{h(name)}</option>' for code,name in default['languages'].items())
+  f+=f'<div class="field"><label for="country">{x("Country","País")}</label><select id="country" required>{country_options}</select></div><div class="field"><label for="language">{x("Search language","Idioma de búsqueda")}</label><select id="language" required>{language_options}</select></div>' 
   if mode=='ideas':
    f+=f'<div class="field"><label for="limit">{x("Maximum results","Máximo de resultados")}</label><select id="limit"><option>10</option><option>20</option><option>50</option><option>100</option></select></div>'+field(x('Minimum search volume','Volumen mínimo'),'minvol','0','number')+field(x('Maximum organic difficulty','Dificultad orgánica máxima'),'maxkd','100','number')
   f+=field(x('Private beta access code','Código de acceso beta'),'access',kind='password',full=True,required=True)
@@ -121,6 +130,7 @@ def build():
  OUT.mkdir(exist_ok=True); (OUT/'assets').mkdir(exist_ok=True)
  for f in ['style.css','app.js','favicon.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
  for f in ['api.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
+ (OUT/'assets'/'locations.json').write_text(json.dumps(LOCATIONS,ensure_ascii=False),encoding='utf-8')
  paths=[]
  for l in LANGUAGES:
   (OUT/'assets'/f'i18n-{l}.js').write_text('globalThis.SEO_TRANSLATIONS = '+json.dumps(TRANSLATIONS.get(l,{}),ensure_ascii=False)+';\n',encoding='utf-8')

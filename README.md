@@ -35,3 +35,13 @@ Before public release, add account authentication, per-user quotas, bot protecti
 
 ## Validation
 Browser smoke tests can run against a static HTTP server. PHP end-to-end testing requires PHP 8.3 + cURL and the user's live DataForSEO account. Do not make paid test calls without a configured beta code.
+
+## Countries and search languages
+
+The deployment script downloads the official DataForSEO Labs country/language catalogue (locations_and_languages), retaining only country entries and Google-supported languages. The endpoint documents a zero-cost response, unlike keyword research calls. The catalogue is refreshed every seven days, including Uruguay (2858, Spanish), and an existing valid catalogue is retained if a refresh fails. If the first refresh fails, deployment stops before copying files. The local static preview uses a small sample catalogue. Production validation checks the same generated catalogue. To force refresh as root:
+```sh
+cd /opt/seodiscovertool
+python3 sync_locations.py --force
+bash deploy.sh
+```
+Hover over the result-table column headings for descriptions of SEO metrics; the info button also works by keyboard or touch without changing sorting.
