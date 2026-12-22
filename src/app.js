@@ -1,11 +1,20 @@
 'use strict';
-const es=document.documentElement.lang==='es', t=(en,sp)=>es?sp:en, $=id=>document.getElementById(id);
+const locale=document.documentElement.lang, es=locale==='es', dictionary=globalThis.SEO_TRANSLATIONS||{}, t=(en,sp)=>es?sp:(dictionary[en]??en), $=id=>document.getElementById(id);
+const fmtLocale={en:'en-US',es:'es-ES',de:'de-DE',fr:'fr-FR',it:'it-IT',pt:'pt-BR'}[locale]||'en-US';
+const adsLabels={LOW:t('LOW','BAJA'),MEDIUM:t('MEDIUM','MEDIA'),HIGH:t('HIGH','ALTA')};
+function apiError(data){
+ if(es)return data.error_es||data.error||t('Something went wrong.','Ocurrió un error.');
+ const msg=data.error||'Something went wrong.';
+ if(locale==='en')return msg;
+ if(msg.startsWith('DataForSEO returned an error.'))return t('DataForSEO returned an error. Check the API dashboard.','DataForSEO devolvió un error. Revisa el panel.')+(msg.match(/\(status \d+\)/)?.[0]?' '+msg.match(/\(status \d+\)/)[0].replace(/[^0-9() ]/g,'').trim():'');
+ return dictionary[msg]||t('Something went wrong.','Ocurrió un error.');
+}
 const menu=document.querySelector('.mobilemenu');menu?.addEventListener('click',()=>{const open=$('navlinks').classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});
 const form=$('tool-form'), mode=document.querySelector('[data-tool]')?.dataset.tool;
 let output='',filename='',rows=[],sort={key:'volume',dir:-1};
 const val=id=>$(id)?.value.trim()??'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>n==null?'—':Number(n).toLocaleString(es?'es-ES':'en-US');
+const fmt=n=>n==null?'—':Number(n).toLocaleString(fmtLocale);
 const money=n=>n==null?'—':'$'+Number(n).toFixed(2);
 function absoluteUrl(s){let u;try{u=new URL(s)}catch{throw Error(t('Enter a valid absolute URL.','Ingresa una URL absoluta válida.'))}if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error(t('Use an HTTP or HTTPS URL without credentials.','Usa una URL HTTP o HTTPS sin credenciales.'));return u.href}
 function show(html,text='',file='result.txt'){$('results').hidden=false;$('result-content').innerHTML=html;output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
@@ -19,8 +28,8 @@ function tableMeta(data){
  const sorted=rows.slice().sort((a,b)=>{let av=a[sort.key],bv=b[sort.key];if(av==null)return bv==null?0:1;if(bv==null)return -1;return sort.dir*(typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv)))});
  const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
  const header=cols.map(([key,label])=>'<th>'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'</th>').join('');
- const html='<div class="metrics"><div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div><div class="metric"><small>'+t('Request cost','Costo de consulta')+'</small><strong>'+ (data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
- const csv=[['Keyword','Volume','KD','CPC','Ads competition','Intent'],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
+ const html='<div class="metrics"><div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div><div class="metric"><small>'+t('Request cost','Costo de consulta')+'</small><strong>'+ (data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
+ const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
  show(html,rows.length?csv:'','keywords.csv');$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
 async function submit(e){
@@ -32,7 +41,7 @@ async function submit(e){
    status(t('Retrieving keyword data…','Consultando datos de palabras clave…'));
    const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,keyword,country:Number(val('country')),language:val('language'),limit:Number(val('limit')||10),minvol:min,maxkd:max,access:val('access')})});
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
-   if(!response.ok||!data.ok)throw Error(es?(data.error_es||data.error):data.error);
+   if(!response.ok||!data.ok)throw Error(apiError(data));
    rows=data.items;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};tableMeta(data);status(data.cached?t('Loaded from cache; no new provider charge.','Cargado de caché; sin nuevo cargo.'):t('Research complete.','Consulta completada.'));
   }else if(mode==='serp'||mode==='meta'){
    const title=val('page-title'),desc=val('description'),url=val('page-url')?absoluteUrl(val('page-url')):'';
@@ -42,8 +51,8 @@ async function submit(e){
    else code('<title>'+esc(title)+'</title>\n<meta name="description" content="'+esc(desc)+'">\n'+(url?'<link rel="canonical" href="'+esc(url)+'">\n':''),'meta-tags.html');
   }else if(mode==='density'){
    const list=words(val('content'));if(!list.length)throw Error(t('Enter some text.','Ingresa texto.'));const counts=new Map();for(const word of list)counts.set(word,(counts.get(word)||0)+1);
-   const items=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,100);
-   const csv=[['Word','Occurrences','Density (%)'],...items.map(([w,n])=>[w,n,(n/list.length*100).toFixed(2)])].map(r=>r.map(csvCell).join(',')).join('\r\n');
+   const items=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],fmtLocale)).slice(0,100);
+   const csv=[[t('Word','Palabra'),t('Occurrences','Apariciones'),t('Density (%)','Densidad (%)')],...items.map(([w,n])=>[w,n,(n/list.length*100).toFixed(2)])].map(r=>r.map(csvCell).join(',')).join('\r\n');
    show('<div class="metrics"><div class="metric"><small>'+t('Words','Palabras')+'</small><strong>'+fmt(list.length)+'</strong></div><div class="metric"><small>'+t('Unique words','Palabras únicas')+'</small><strong>'+fmt(counts.size)+'</strong></div></div><div class="tablewrap"><table><thead><tr><th>'+t('Word','Palabra')+'</th><th>'+t('Occurrences','Apariciones')+'</th><th>'+t('Density','Densidad')+'</th></tr></thead><tbody>'+items.map(([w,n])=>'<tr><td>'+esc(w)+'</td><td>'+n+'</td><td>'+(n/list.length*100).toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div>',csv,'keyword-density.csv');
   }else if(mode==='robots'){
    const url=val('page-url')?absoluteUrl(val('page-url')):'', paths=val('paths').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);

@@ -26,7 +26,7 @@ if (!is_string($access) || strlen($access)>256 || !hash_equals(trim($secret), $a
 $mode = $in['mode'] ?? '';
 if (!in_array($mode,['ideas','volume','difficulty'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
 $country = $in['country'] ?? null; $language = $in['language'] ?? null;
-if (!in_array($country,[2840,2826,2124,2036,2484,2724],true) || !in_array($language,['en','es'],true)) fail(400,'Invalid country or language.','País o idioma inválido.');
+if (!in_array($country,[2840,2826,2124,2036,2484,2724,2276,2250,2380,2620,2076],true) || !in_array($language,['en','es','de','fr','it','pt'],true)) fail(400,'Invalid country or language.','País o idioma inválido.');
 $keyword = $in['keyword'] ?? null;
 if (!is_string($keyword) || strlen($keyword)>3500 || trim($keyword)==='') fail(400,'Enter a keyword.','Ingresa palabras clave.');
 $keywords = $mode==='ideas' ? [trim($keyword)] : array_values(array_unique(array_filter(array_map('trim',preg_split('/\R/u',$keyword) ?: []),fn($x)=>$x!=='')));

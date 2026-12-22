@@ -1,6 +1,6 @@
 # SEO Discover Tool — v0.1
 
-Bilingual English/Spanish website and private keyword-research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 24 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
+Multilingual English, Spanish, German, French, Italian and Portuguese website and private keyword-research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 72 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
 
 ## Features
 - Keyword Explorer (DataForSEO Keyword Ideas, source filters, up to 100 results).
