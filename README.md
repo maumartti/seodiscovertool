@@ -1,0 +1,37 @@
+# SEO Discover Tool — v0.1
+
+Bilingual English/Spanish website and private keyword-research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 24 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
+
+## Features
+- Keyword Explorer (DataForSEO Keyword Ideas, source filters, up to 100 results).
+- Search volume and organic difficulty (DataForSEO Keyword Overview, up to 10 exact terms).
+- CPC, intent, ads competition, historical monthly mini charts, sort and CSV export.
+- Five free browser tools: SERP preview, meta tags, keyword density, robots.txt and XML sitemap.
+- No credit card / signup for browser tools. Live data is **private beta only**. No public free API allowance, subscriptions, user accounts, competitor/backlink tools yet.
+
+## Local visual preview (no paid API)
+Run `python3 build.py` and then `python3 -m http.server 8080 --directory public`. Open http://localhost:8080. Static preview does not execute PHP; free browser tools work. The dashboard on the home is explicitly illustrative, not a live dataset.
+
+## Ubuntu deployment
+Existing Apache document root: `/var/www/seodiscovertool`; keep the Git checkout outside the document root. Requires Python 3, rsync, OpenSSL, PHP 8.3 FPM with cURL, Apache rewrite and AllowOverride All.
+
+```sh
+cd /opt
+git clone https://github.com/maumartti/seodiscovertool.git
+cd seodiscovertool
+sudo bash deploy.sh
+```
+
+For updates: `cd /opt/seodiscovertool && git pull --ff-only && sudo bash deploy.sh`.
+The installer builds pages, backs up the existing webroot (no deletion) and copies public files. It preserves existing DataForSEO credentials and generates a random beta code once. If you already configured the credential file as root, the installer grants the PHP worker group read access. Do not share the beta code or API credentials.
+
+The API requires the beta code for each request. Keys live at /etc/seodiscovertool/dataforseo.credentials (login:password), beta code at /etc/seodiscovertool/beta.secret; both outside the document root. To rotate the beta code: `openssl rand -hex 24 > /etc/seodiscovertool/beta.secret` as root, then verify mode 640 root:www-data. Rotate previously disclosed DataForSEO password in its dashboard and replace credential file securely.
+
+The app serializes paid requests and reserves at least $0.05 per call, with a $0.50 daily reservation limit (max 10 regular non-cached calls per UTC day). It is an application-side conservative limiter, **not an absolute provider billing guarantee**. Also configure provider-side spend limits when available and disable auto recharge. For caching, confirm licensing, then set /etc/seodiscovertool/cache.enabled to yes; off by default. Cache TTL is 24h, stored outside public root. Remove expired cache files periodically if enabled. No database needed yet.
+
+API documentation: https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/ and https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_overview/live/.
+Organic KD is separate from Ads competition. Null metrics are never converted to zero.
+Before public release, add account authentication, per-user quotas, bot protection, billing, monitoring, legal/privacy review and verified margins. No public paid requests can be made without the high-entropy beta code.
+
+## Validation
+Browser smoke tests can run against a static HTTP server. PHP end-to-end testing requires PHP 8.3 + cURL and the user's live DataForSEO account. Do not make paid test calls without a configured beta code.
