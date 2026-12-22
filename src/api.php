@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+// Only this endpoint makes paid requests. Configuration and logs are outside the webroot.
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+function respond(int $status, array $data): never {
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+function fail(int $status, string $en, string $es): never {
+    respond($status, ['ok'=>false,'error'=>$en,'error_es'=>$es]);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405,'POST required.','Se requiere POST.');
+if (!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) fail(415,'JSON required.','Se requiere JSON.');
+$raw = file_get_contents('php://input', false, null, 0, 16385);
+if ($raw === false || strlen($raw) > 16384) fail(413,'Request too large.','Solicitud demasiado grande.');
+$in = json_decode($raw,true);
+if (!is_array($in)) fail(400,'Invalid request.','Solicitud inválida.');
+$secret = @file_get_contents('/etc/seodiscovertool/beta.secret');
+$creds = @file_get_contents('/etc/seodiscovertool/dataforseo.credentials');
+if ($secret === false || strlen(trim($secret)) < 24 || $creds === false || !str_contains($creds, ':')) fail(503,'Private beta is not configured yet.','La beta privada aún no está configurada.');
+$access = $in['access'] ?? null;
+if (!is_string($access) || strlen($access)>256 || !hash_equals(trim($secret), $access)) fail(403,'Invalid private beta access code.','Código de acceso beta incorrecto.');
+$mode = $in['mode'] ?? '';
+if (!in_array($mode,['ideas','volume','difficulty'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
+$country = $in['country'] ?? null; $language = $in['language'] ?? null;
+if (!in_array($country,[2840,2826,2124,2036,2484,2724],true) || !in_array($language,['en','es'],true)) fail(400,'Invalid country or language.','País o idioma inválido.');
+$keyword = $in['keyword'] ?? null;
+if (!is_string($keyword) || strlen($keyword)>3500 || trim($keyword)==='') fail(400,'Enter a keyword.','Ingresa palabras clave.');
+$keywords = $mode==='ideas' ? [trim($keyword)] : array_values(array_unique(array_filter(array_map('trim',preg_split('/\R/u',$keyword) ?: []),fn($x)=>$x!=='')));
+if (count($keywords)<1 || count($keywords)>10 || array_filter($keywords,fn($k)=>strlen($k)>300||preg_match('/[\x00-\x1f]/',$k))) fail(400,'Enter up to 10 short keywords.','Ingresa hasta 10 palabras clave cortas.');
+$task=['keywords'=>$keywords,'location_code'=>$country,'language_code'=>$language];
+$endpoint='keyword_overview';
+$limit=count($keywords);
+if ($mode==='ideas') {
+    $endpoint='keyword_ideas';
+    $limit=$in['limit']??10; $min=$in['minvol']??0; $max=$in['maxkd']??100;
+    if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
+    $task['limit']=$limit; $filters=[];
+    if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
+    if($max<100){if($filters)$filters[]='and';$filters[]=['keyword_properties.keyword_difficulty','<=',$max];}
+    if(count($filters)===1)$task['filters']=$filters[0];elseif($filters)$task['filters']=$filters;
+}
+$dir='/var/lib/seodiscovertool';
+if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
+$cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
+$cachePath=$dir.'/cache-'.hash('sha256',json_encode([$endpoint,$task])).'.json';
+// Serialize paid calls, including budget reservation, across PHP workers.
+$lock=@fopen($dir.'/budget.lock','c');
+if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
+if($cacheEnabled&&is_file($cachePath)&&time()-filemtime($cachePath)<86400){
+    $cached=json_decode((string)file_get_contents($cachePath),true);
+    if(is_array($cached)&&($cached['ok']??false)){ $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
+}
+$day=gmdate('Y-m-d');
+$ledger=$dir.'/budget-'.$day.'.json';
+$spent=0.0;
+if(is_file($ledger)){
+    $existing=json_decode((string)file_get_contents($ledger),true);
+    if(!is_array($existing)||!isset($existing['reserved'])||!is_numeric($existing['reserved'])) fail(503,'Budget log needs repair.','El registro de presupuesto requiere revisión.');
+    $spent=(float)$existing['reserved'];
+}
+$estimate=0.012+0.00012*$limit;
+// 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
+// Conservative fixed limit of 10 non-cached requests per UTC day.
+$reserve=max(0.05,$estimate);
+if($spent+$reserve>0.5000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+function saveLedger(string $path,float $amount): bool{
+    $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false && rename($tmp,$path);
+}
+if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
+$ch=curl_init('https://api.dataforseo.com/v3/dataforseo_labs/google/'.$endpoint.'/live');
+curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>trim($creds),CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+$body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
+$data=is_string($body)?json_decode($body,true):null;
+if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget reservation was retained.','Proveedor no disponible. Se mantuvo una reserva de presupuesto.');
+$cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
+if($cost!==null && !saveLedger($ledger,$spent+max($reserve,$cost))) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
+if(($data['status_code']??null)!==20000||($data['tasks'][0]['status_code']??null)!==20000) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').');
+$result=$data['tasks'][0]['result'][0]??[];
+$items=[];
+foreach(($result['items']??[]) as $item){
+    $info=$item['keyword_info']??[]; $props=$item['keyword_properties']??[];
+    $items[]=['keyword'=>(string)($item['keyword']??''),'volume'=>$info['search_volume']??null,'kd'=>$props['keyword_difficulty']??null,'cpc'=>$info['cpc']??null,'ads'=>$info['competition_level']??null,'intent'=>$item['search_intent_info']['main_intent']??null,'history'=>array_slice(is_array($info['monthly_searches']??null)?$info['monthly_searches']:[],0,12)];
+}
+$out=['ok'=>true,'items'=>$items,'total'=>$result['total_count']??count($items),'cost'=>$cost,'cached'=>false];
+if($cacheEnabled) @file_put_contents($cachePath,json_encode($out,JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX);
+respond(200,$out);
