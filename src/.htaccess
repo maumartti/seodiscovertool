@@ -14,3 +14,8 @@ DirectoryIndex index.html
     RewriteEngine On
     RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L]
 </IfModule>
+<IfModule mod_headers.c>
+    <FilesMatch "\.html$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
+</IfModule>

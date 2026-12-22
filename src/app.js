@@ -14,6 +14,8 @@ const form=$('tool-form'), mode=document.querySelector('[data-tool]')?.dataset.t
 // Country selects its primary Labs language automatically; other languages can use Google Ads.
 const countrySelect=$('country'), languageSelect=$('language');
 const adsWarning=()=>t('Google Ads data: volume, CPC and ad competition; organic KD and intent are unavailable. Estimated request cost: $0.09.','Datos de Google Ads: volumen, CPC y competencia publicitaria; KD orgánico e intención no disponibles. Costo estimado: $0.09.');
+const allSiteSearchLanguages={en:'English',es:'Spanish',de:'German',fr:'French',it:'Italian',pt:'Portuguese'};
+const languageUnavailable=()=>t('The provider does not have this country and language combination. No query will be charged.','El proveedor no tiene datos para esta combinación de país e idioma. No se cobrará ninguna consulta.');
 const difficultyUnavailable=()=>t('Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
 function selectedLanguageSource(){
  const option=countrySelect?.selectedOptions[0];
@@ -31,14 +33,14 @@ if(countrySelect&&languageSelect){
  countryOptions.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));
  countrySelect.replaceChildren(...countryOptions);countrySelect.value=selected;
  function updateLanguageNotice(){
-  const ads=selectedLanguageSource()==='google_ads', note=$('language-note'), kd=$('maxkd');
-  if(note){note.hidden=!ads;note.textContent=ads?(mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
+  const source=selectedLanguageSource(), ads=source==='google_ads', unavailable=source==='', note=$('language-note'), kd=$('maxkd');
+  if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
   if(kd){if(ads)kd.value='100';kd.disabled=ads;}
-  const submit=$('submit-tool');if(submit)submit.disabled=ads&&mode==='difficulty';
+  const submit=$('submit-tool');if(submit)submit.disabled=unavailable||(ads&&mode==='difficulty');
  }
  function updateSearchLanguages(){
   let labs={},ads={};try{labs=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}');ads=JSON.parse(countrySelect.selectedOptions[0]?.dataset.adsLanguages||'{}')}catch{}
-  const options=Object.entries({...ads,...labs}).map(([code,name])=>{const option=document.createElement('option');option.value=code;option.textContent=display('language',code,name);return option});
+  const options=Object.entries({...allSiteSearchLanguages,...ads,...labs}).map(([code,name])=>{const option=document.createElement('option');option.value=code;option.textContent=display('language',code,name);return option});
   options.sort((a,b)=>a.textContent.localeCompare(b.textContent,fmtLocale));languageSelect.replaceChildren(...options);
   // Choose the first provider-supported local language, not the previous country's language.
   const primary=countrySelect.selectedOptions[0]?.dataset.primaryLanguage;languageSelect.value=Object.hasOwn(labs,primary)?primary:(Object.keys(labs)[0]||options[0]?.value||'');
@@ -114,7 +116,8 @@ async function submit(e){
   if(['ideas','volume','difficulty'].includes(mode)){
    const keyword=val('keyword');const min=Number(val('minvol')||0),max=Number(val('maxkd')||100);
    if(mode==='ideas'&&(!Number.isInteger(min)||min<0||!Number.isInteger(max)||max<0||max>100))throw Error(t('Use a nonnegative volume and difficulty from 0 to 100.','Usa volumen no negativo y dificultad de 0 a 100.'));
-   const ads=selectedLanguageSource()==='google_ads';
+   const source=selectedLanguageSource(),ads=source==='google_ads';
+   if(!source)throw Error(languageUnavailable());
    if(ads&&mode==='difficulty')throw Error(difficultyUnavailable());
    if(ads&&!window.confirm(adsWarning()+' '+t('Continue?','¿Continuar?')))return;
    status(t('Retrieving keyword data…','Consultando datos de palabras clave…'));
@@ -142,7 +145,7 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
- }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=mode==='difficulty'&&selectedLanguageSource()==='google_ads'}
+ }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=['ideas','volume','difficulty'].includes(mode)&&(selectedLanguageSource()===''||(mode==='difficulty'&&selectedLanguageSource()==='google_ads'))}
 }
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});

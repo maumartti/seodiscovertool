@@ -2,11 +2,13 @@
 """Generate multilingual, independently indexable pages; no dependencies."""
 from pathlib import Path
 from html import escape as h
-import shutil, json, os
+import shutil, json, os, hashlib
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/'public'
 DOMAIN='https://seodiscovertool.com'
 LANGUAGES={'en':'English','es':'Español','de':'Deutsch','fr':'Français','it':'Italiano','pt':'Português'}
+# Version the frontend assets so an older browser cache cannot hide newly available languages.
+ASSET_VERSION=hashlib.sha256(b''.join((ROOT/f).read_bytes() for f in ('src/app.js','src/style.css','translations.tsv'))).hexdigest()[:12]
 NEW_LANGS=('de','fr','it','pt')
 TRANSLATIONS={l:{} for l in NEW_LANGS}
 for line in (ROOT/'translations.tsv').read_text(encoding='utf-8').splitlines():
@@ -71,7 +73,7 @@ def footer(l):
  return f'<footer class="footer"><div class="wrap"><div class="footergrid"><div>{brand(l)}<p>{x("Practical SEO tools to discover keywords and improve your website.","Herramientas SEO prácticas para descubrir palabras clave y mejorar tu sitio.")}</p></div><div><h3>{x("Keyword research","Investigación SEO")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[:3]])}</div><div><h3>{x("Free tools","Herramientas gratis")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[3:]])}</div><div><h3>{x("Company","Información")}</h3>{links([("about",x("About","Acerca de")),("privacy",x("Privacy","Privacidad")),("terms",x("Beta terms","Términos de beta"))])}</div></div><div class="footbottom"><span>© 2026 SEO Discover Tool</span><span>{x("Built for people who want to rank smarter.","Creado para quienes quieren posicionar mejor.")}</span></div></div></footer>'
 def shell(l,slug,title,desc,body):
  alternates=''.join(f'<link rel="alternate" hreflang="{locale}" href="{DOMAIN+url(slug,locale)}">' for locale in LANGUAGES)
- return f'''<!doctype html><html lang="{l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{h(title)}</title><meta name="description" content="{h(desc)}"><link rel="canonical" href="{DOMAIN+url(slug,l)}">{alternates}<link rel="alternate" hreflang="x-default" href="{DOMAIN+url(slug,'en')}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{DOMAIN+url(slug,l)}"><meta name="theme-color" content="#235de4"><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/i18n-{l}.js"></script><script defer src="/assets/app.js"></script></head><body>{nav(l,slug)}{body}{footer(l)}</body></html>'''
+ return f'''<!doctype html><html lang="{l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{h(title)}</title><meta name="description" content="{h(desc)}"><link rel="canonical" href="{DOMAIN+url(slug,l)}">{alternates}<link rel="alternate" hreflang="x-default" href="{DOMAIN+url(slug,'en')}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{DOMAIN+url(slug,l)}"><meta name="theme-color" content="#235de4"><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/style.css?v={ASSET_VERSION}"><script defer src="/assets/i18n-{l}.js?v={ASSET_VERSION}"></script><script defer src="/assets/app.js?v={ASSET_VERSION}"></script></head><body>{nav(l,slug)}{body}{footer(l)}</body></html>'''
 def write(l,slug,title,desc,body):
  dest=OUT/url(slug,l).strip('/')/'index.html'; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_text(shell(l,slug,title,desc,body),encoding='utf-8')
 def cards(l,items):
@@ -104,7 +106,7 @@ def toolpage(l,a):
   default=next((row for row in LOCATIONS if row['code']==DEFAULT_COUNTRY[l]),LOCATIONS[0])
   country_options=''.join(f'<option value="{row["code"]}" data-iso="{h(row["iso"])}" data-primary-language="{h(row.get("primary_language",next(iter(row["languages"]))))}" data-languages="{h(json.dumps(row["languages"],ensure_ascii=False))}" data-ads-languages="{h(json.dumps(row.get("ads_languages",{}),ensure_ascii=False))}" {"selected" if row["code"]==default["code"] else ""}>{h(row["name"])}</option>' for row in sorted(LOCATIONS,key=lambda r:r['name'].casefold()))
   selected_lang=default.get('primary_language',next(iter(default['languages'])))
-  language_options=''.join(f'<option value="{h(code)}" {"selected" if code==selected_lang else ""}>{h(name)}</option>' for code,name in (default.get('ads_languages',{}) | default['languages']).items())
+  language_options=''.join(f'<option value="{h(code)}" {"selected" if code==selected_lang else ""}>{h(name)}</option>' for code,name in (LANGUAGES | default.get('ads_languages',{}) | default['languages']).items())
   f+=f'<div class="field"><label for="country">{x("Country","País")}</label><select id="country" required>{country_options}</select></div><div class="field"><label for="language">{x("Search language","Idioma de búsqueda")}</label><select id="language" required>{language_options}</select></div><p class="subtle field full" id="language-note" role="status" hidden></p>' 
   if mode=='ideas':
    f+=f'<div class="field"><label for="limit">{x("Maximum results","Máximo de resultados")}</label><select id="limit"><option>10</option><option>20</option><option>50</option><option>100</option></select></div>'+field(x('Minimum search volume','Volumen mínimo'),'minvol','0','number')+field(x('Maximum organic difficulty','Dificultad orgánica máxima'),'maxkd','100','number')
