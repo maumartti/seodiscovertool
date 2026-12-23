@@ -108,3 +108,18 @@
 .navright .account-nav{display:inline-flex}
 @media(max-width:1100px){.navlinks{display:none;position:absolute;left:0;right:0;top:76px;background:white;padding:18px;box-shadow:var(--shadow);border-bottom:1px solid var(--line);flex-direction:column;align-items:start}.navlinks.open{display:flex}.mobilemenu{display:grid;place-items:center;background:white;border:1px solid var(--line);border-radius:8px;width:36px;height:36px;color:var(--navy)}}
 @media(max-width:760px){.navlinks{top:65px}}
+/* Helpful in-context upgrade cards; never obscure the real free results. */
+.upgrade-preview{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 3px;padding:16px;border:1px solid #c6dafa;border-radius:12px;background:linear-gradient(125deg,#eef5ff,#f9f7ff)}
+.upgrade-preview>div:nth-child(2){flex:1;min-width:160px}.upgrade-preview strong{display:block;color:#183c7c;font-size:14px}.upgrade-preview p{color:#60728c;font-size:12px;margin-top:3px}
+.upgrade-lock{width:38px;height:38px;display:grid;place-items:center;background:#dbe9ff;border-radius:10px;font-size:24px;color:#275ede;flex-shrink:0}
+.upgrade-dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto;border:1px solid #d7e3f4;border-radius:22px;box-shadow:0 24px 80px #102c6055;background:white;color:var(--ink);padding:30px;position:fixed;text-align:center}
+.upgrade-dialog::backdrop{background:#142a50a8;backdrop-filter:blur(3px)}
+.upgrade-close{position:absolute;right:16px;top:13px;border:0;background:transparent;color:#7185a3;font-size:28px;line-height:1;cursor:pointer}
+.upgrade-modal-mark{margin:0 auto 12px;width:57px;height:57px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#3277f1,#1946b6);color:#fff;font-size:30px;box-shadow:0 8px 20px #235de42b}
+.upgrade-dialog h2{margin:12px 0 9px;font-size:26px;letter-spacing:-.75px;color:var(--navy);line-height:1.15}.upgrade-dialog>p{font-size:14px;color:#5b6d86}
+.upgrade-price{font-size:43px;font-weight:850;letter-spacing:-1px;color:var(--navy);margin:18px 0 8px}.upgrade-price small{font-weight:500;font-size:14px;color:var(--muted);letter-spacing:0}
+.upgrade-dialog ul{list-style:none;background:#f4f8ff;border:1px solid #e3ebfa;border-radius:12px;text-align:left;padding:13px 16px;margin:12px 0 18px;display:grid;gap:9px;font-size:14px;color:#244779}
+.upgrade-primary{display:flex;justify-content:center;width:100%}.upgrade-dialog .subtle{font-size:11px}.upgrade-later{border:0;background:none;color:#667890;cursor:pointer;padding:10px 4px;margin-top:6px;font-size:13px}
+.account-upgrade{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #c6dafa;background:#f2f7ff;border-radius:12px;padding:14px;margin-top:16px}
+.account-upgrade>div{flex:1;min-width:150px}.account-upgrade>p{width:100%;margin:0}
+@media(max-width:480px){.upgrade-dialog{padding:23px 18px}.upgrade-preview .button{width:100%;justify-content:center}}

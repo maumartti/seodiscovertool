@@ -50,21 +50,22 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
     if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_multi_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
     $market=['target'=>$domain,'location_code'=>$country,'language_code'=>$language];
     $links=['target'=>$domain,'include_subdomains'=>true,'rank_scale'=>'one_hundred','backlinks_status_type'=>'live'];
+    $free=isFreeRequest();
     // Fixed endpoints and bounded list sizes; no user-provided paths or paid optional parameters.
     $jobs=[
         'overview'=>['dataforseo_labs/google/domain_rank_overview',$market],
         'summary'=>['backlinks/summary',$links],
-        'keywords'=>['dataforseo_labs/google/ranked_keywords',$market+['item_types'=>['organic'],'limit'=>20,'order_by'=>['ranked_serp_element.serp_item.rank_group,asc']]],
+        'keywords'=>['dataforseo_labs/google/ranked_keywords',$market+['item_types'=>['organic'],'limit'=>($free?FREE_DOMAIN_KEYWORDS:20),'order_by'=>['ranked_serp_element.serp_item.rank_group,asc']]],
         'backlinks'=>['backlinks/backlinks',$links+['limit'=>5,'order_by'=>['rank,desc']]],
         'referrers'=>['backlinks/referring_domains',$links+['limit'=>5,'order_by'=>['backlinks,desc']]],
-        'competitors'=>['dataforseo_labs/google/competitors_domain',$market+['limit'=>10]],
+        'competitors'=>['dataforseo_labs/google/competitors_domain',$market+['limit'=>($free?FREE_COMPETITORS:10)]],
     ];
     if(($in['mode']??null)==='links') {
         $list=$in['list_type']??'backlinks';
         $offset=$in['offset']??0;
         if(!in_array($list,['backlinks','referrers'],true)||!is_int($offset)||$offset<0||$offset%50!==0||$offset>2147483600) fail(400,'Invalid filters.','Filtros inválidos.');
         $job=$jobs[$list];
-        $job[1]['limit']=50;
+        $job[1]['limit']=$free?FREE_LINK_ROWS:50;
         $job[1]['offset']=$offset;
         $jobs=$offset===0?['summary'=>$jobs['summary'],$list=>$job]:[$list=>$job];
     }
@@ -122,6 +123,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
         settleCurrentUser($reserve,$accounted);
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
     }
+    if(!$pending)consumeCurrentQuery();
     if(!$sections) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)(reset($errors)?:0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)(reset($errors)?:0).').');
-    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?50:null]);
+    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?($free?FREE_LINK_ROWS:50):null]);
 }

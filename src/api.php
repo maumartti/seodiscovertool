@@ -8,11 +8,12 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function respond(int $status, array $data): never {
     http_response_code($status);
+    if(isset($GLOBALS['seoRequestRole']))$data['plan']=$GLOBALS['seoRequestRole'];
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
-function fail(int $status, string $en, string $es): never {
-    respond($status, ['ok'=>false,'error'=>$en,'error_es'=>$es]);
+function fail(int $status, string $en, string $es, ?string $code=null): never {
+    respond($status, ['ok'=>false,'error'=>$en,'error_es'=>$es,'error_code'=>$code]);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405,'POST required.','Se requiere POST.');
 if (!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) fail(415,'JSON required.','Se requiere JSON.');
@@ -33,7 +34,8 @@ try {
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
-try{if(!consumeQuery($user))fail(429,'Daily query limit reached. Try tomorrow.','Límite diario de consultas alcanzado. Prueba mañana.');}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
+if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Full link reports require Pro.','Los informes completos de enlaces requieren Pro.','pro_preview');
+try{assertDailyQueryAvailable($user);}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 if ($mode==='links') {
     if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
     require_once __DIR__.'/domain-report.php';
@@ -80,6 +82,7 @@ if ($mode==='ideas') {
     $endpoint=$source==='labs'?'keyword_ideas':'keywords_for_keywords';
     $limit=$in['limit']??10; $min=$in['minvol']??0; $max=$in['maxkd']??100;
     if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
+    if(isFreeRequest())$limit=min($limit,FREE_KEYWORD_IDEAS);
     if ($source==='labs') {
         $task['limit']=$limit; $filters=[];
         if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
@@ -98,7 +101,7 @@ $lock=@fopen($dir.'/budget.lock','c');
 if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
 if($cacheEnabled&&is_file($cachePath)&&time()-filemtime($cachePath)<86400){
     $cached=json_decode((string)file_get_contents($cachePath),true);
-    if(is_array($cached)&&($cached['ok']??false)){ $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
+    if(is_array($cached)&&($cached['ok']??false)){ consumeCurrentQuery(); $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
 }
 $day=gmdate('Y-m-d');
 $ledger=$dir.'/budget-'.$day.'.json';

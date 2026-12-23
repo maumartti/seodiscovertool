@@ -23,11 +23,23 @@ assert.match(domain.rendered,/View all referring domains/);
 domain.report.sections.backlinks.items=Array.from({length:20},(_,i)=>({url_from:'https://example.net/'+i,anchor:'preview-row-'+i}));
 vm.runInContext('domainReportView(report)',domain);
 assert.match(domain.rendered,/preview-row-4/);assert.doesNotMatch(domain.rendered,/preview-row-5/);
+domain.report.plan='free';
+domain.report.sections.keywords={total:20,items:Array.from({length:20},(_,i)=>({keyword:'restricted-keyword-'+i,url:'https://example.com/'}))};
+domain.report.sections.competitors={total:10,items:Array.from({length:10},(_,i)=>({domain:'competitor-'+i+'.example'}))};
+vm.runInContext('domainReportView(report)',domain);
+assert.match(domain.rendered,/Unlock with Pro/);assert.match(domain.rendered,/restricted-keyword-4/);assert.doesNotMatch(domain.rendered,/restricted-keyword-5/);
+assert.doesNotMatch(domain.exportText,/restricted-keyword-5/);assert.match(domain.rendered,/competitor-2/);assert.doesNotMatch(domain.rendered,/competitor-3/);
+
 const links=context('links');
 links.report={domain:'example.com',cost:.05,list_type:'backlinks',offset:0,sections:{summary:{rank:20,backlinks:75,referring_domains:12},backlinks:{total:75,items:Array.from({length:50},(_,i)=>({url_from:'https://example.net/'+i,anchor:'test-'+i}))}}};
 vm.runInContext('linksReportView(report)',links);
 assert.match(links.rendered,/data-link-offset="50" >/);assert.match(links.rendered,/data-link-offset="0" disabled/);assert.match(links.rendered,/test-49/);
 assert.equal(links.exportName,'backlinks-page-1.csv');
+links.report.plan='free';vm.runInContext('linksReportView(report)',links);
+assert.match(links.rendered,/test-4/);assert.doesNotMatch(links.rendered,/test-5/);assert.doesNotMatch(links.exportText,/test-5/);
+assert.match(links.rendered,/70 additional matches/);assert.match(links.rendered,/Unlock with Pro/);assert.doesNotMatch(links.rendered,/data-link-offset=/);
+links.report.plan='pro';
+
 links.report.offset=50;links.report.sections.backlinks.items=links.report.sections.backlinks.items.slice(0,25);
 vm.runInContext('linksReportView(report)',links);
 assert.match(links.rendered,/data-link-offset="100" disabled/);assert.match(links.rendered,/51–75/);
@@ -46,4 +58,10 @@ for(const mode of ['volume','difficulty']){
 const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',phone:'1234',domain:'example.com',website:'https://example.com',rank:15,traffic:20,opportunity:80},{name:'No site',opportunity:100}]};
 vm.runInContext('leadsView(data)',leads);
 assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/domain-overview\/\?domain=example.com/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
-console.log('PASS: domain, local lead, volume and difficulty views with simulated data.');
+leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
+vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/Unlock with Pro/);
+vm.runInContext("openUpgrade=reason=>{globalThis.modalReason=reason}",links);
+assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{ok:false,plan:'free',error_code:'daily_limit',error:'Daily query limit reached.'})",links));
+assert.equal(links.modalReason,'daily_limit');
+links.modalReason=null;assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'admin',error_code:'daily_limit',error:'Daily query limit reached.'})",links));assert.equal(links.modalReason,null);
+console.log('PASS: report views, free preview/CSV limits and free-only upgrade notices.');

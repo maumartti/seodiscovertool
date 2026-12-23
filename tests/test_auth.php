@@ -18,8 +18,10 @@ $db->prepare('INSERT INTO users(email,name,verified,approved,created) VALUES(?,?
 $free=$db->query("SELECT * FROM users WHERE email='free@example.com'")->fetch();
 check(roleFor($free)==='free','approved free account');
 $GLOBALS['seoRequestDay']=gmdate('Y-m-d');$GLOBALS['seoRequestRole']='free';
-for($i=0;$i<10;$i++)check(consumeQuery($free),'free query allowance');
+for($i=0;$i<7;$i++)check(consumeQuery($free),'free query allowance');
 check(!consumeQuery($free),'free daily limit');
+check(publicAccount($free)['daily_limit']===7,'free displayed daily limit');
+check(FREE_LINK_ROWS===5&&FREE_KEYWORD_IDEAS===20&&FREE_LOCAL_BUSINESSES===10,'free preview limits');
 check(reserveUserBudget($free,.30),'reserve $0.30');
 check(!reserveUserBudget($free,.30),'monthly cap');
 settleUserBudget($free,.30,.114);check(usageTotals((int)$free['id'])['micros']===114000,'settlement');

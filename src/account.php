@@ -61,7 +61,7 @@ try {
         $user=accountUser();
         if($action==='users'){
             if(!$user||roleFor($user)!=='admin')accountFail(403,'forbidden');
-            $rows=$db->query('SELECT id,email,name,verified,approved,plan,blocked,marketing,created,google_sub FROM users ORDER BY created DESC LIMIT 500')->fetchAll();
+            $rows=$db->query('SELECT u.id,u.email,u.name,u.verified,u.approved,u.plan,u.blocked,u.marketing,u.created,u.google_sub,p.requested_at AS pro_requested FROM users u LEFT JOIN pro_interest p ON p.user_id=u.id ORDER BY u.created DESC LIMIT 500')->fetchAll();
             foreach($rows as &$row){$row['role']=roleFor($row);unset($row['google_sub']);}unset($row);
             accountReply(200,['ok'=>true,'users'=>$rows]);
         }
@@ -98,6 +98,10 @@ try {
     }
     if($action==='marketing'){
         $db->prepare('UPDATE users SET marketing=? WHERE id=?')->execute([($in['marketing']??false)===true?1:0,(int)$user['id']]);accountReply(200,['ok'=>true]);
+    }
+    if($action==='request_pro'){
+        if(!in_array(roleFor($user),['free','pending'],true))accountFail(400,'invalid');
+        $db->prepare('INSERT OR IGNORE INTO pro_interest(user_id,requested_at) VALUES(?,?)')->execute([(int)$user['id'],gmdate('c')]);accountReply(200,['ok'=>true]);
     }
     if($action==='manage'){
         if(roleFor($user)!=='admin')accountFail(403,'forbidden');

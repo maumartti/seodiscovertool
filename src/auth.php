@@ -2,6 +2,13 @@
 declare(strict_types=1);
 // Account data is private, outside the document root. No provider secrets in sessions or client JSON.
 const SEO_ORIGIN='https://seodiscovertool.com';
+const FREE_DAILY_QUERIES=7;
+const PRO_DAILY_QUERIES=200;
+const FREE_KEYWORD_IDEAS=20;
+const FREE_LINK_ROWS=5;
+const FREE_DOMAIN_KEYWORDS=5;
+const FREE_COMPETITORS=3;
+const FREE_LOCAL_BUSINESSES=10;
 if(!defined('SEO_CONFIG'))define('SEO_CONFIG','/etc/seodiscovertool');
 if(!defined('SEO_STATE'))define('SEO_STATE','/var/lib/seodiscovertool');
 function accountDb(): PDO {
@@ -19,6 +26,8 @@ function accountDb(): PDO {
       micros INTEGER NOT NULL DEFAULT 0, free_micros INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id,day)
     ); CREATE TABLE IF NOT EXISTS auth_limits (
       bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL
+    ); CREATE TABLE IF NOT EXISTS pro_interest (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id), requested_at TEXT NOT NULL
     );");
     return $db;
 }
@@ -74,8 +83,9 @@ function usageTotals(int $id): array {
 }
 function publicAccount(array $user): array {
     $role=roleFor($user);$usage=usageTotals((int)$user['id']);
-    return ['name'=>$user['name'],'email'=>$user['email'],'role'=>$role,'verified'=>(bool)$user['verified'],'marketing'=>(bool)$user['marketing'],
-       'used_today'=>$usage['queries'],'daily_limit'=>$role==='admin'?null:($role==='pro'?200:10),
+    $q=accountDb()->prepare('SELECT 1 FROM pro_interest WHERE user_id=?');$q->execute([(int)$user['id']]);$interest=(bool)$q->fetchColumn();
+    return ['name'=>$user['name'],'email'=>$user['email'],'role'=>$role,'verified'=>(bool)$user['verified'],'marketing'=>(bool)$user['marketing'],'pro_requested'=>$interest,
+       'used_today'=>$usage['queries'],'daily_limit'=>$role==='admin'?null:($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES),
        'monthly_spend'=>$usage['micros']/1000000,'monthly_limit'=>$role==='admin'?null:($role==='pro'?10:0.50)];
 }
 function originAllowed(): bool {
@@ -84,7 +94,7 @@ function originAllowed(): bool {
 // Query counting and per-account budget reservation. A separate global provider lock already
 // serializes paid requests; usage updates themselves are transactional across PHP workers.
 function consumeQuery(array $user): bool {
-    $db=accountDb();$role=roleFor($user);$limit=$role==='admin'?PHP_INT_MAX:($role==='pro'?200:10);
+    $db=accountDb();$role=roleFor($user);$limit=$role==='admin'?PHP_INT_MAX:($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES);
     $q=$db->prepare('INSERT INTO usage(user_id,day,queries) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET queries=queries+1 WHERE queries<?');
     $q->execute([(int)$user['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d'),$limit]);return $q->rowCount()===1;
 }
@@ -109,7 +119,28 @@ function settleUserBudget(array $user,float $reserve,float $actual): void {
     $day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');$role=$GLOBALS['seoRequestRole']??roleFor($user);
     accountDb()->prepare('UPDATE usage SET micros=MAX(0,micros+?),free_micros=MAX(0,free_micros+?) WHERE user_id=? AND day=?')->execute([$delta,$role==='free'?$delta:0,(int)$user['id'],$day]);
 }
+function isFreeRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='free';}
+function failDailyLimit(): never {fail(429,'Daily query limit reached. Try tomorrow.','Límite diario de consultas alcanzado. Prueba mañana.','daily_limit');}
+function assertDailyQueryAvailable(array $user): void {
+    $role=roleFor($user);
+    if($role!=='admin'&&usageTotals((int)$user['id'])['queries']>=($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES))failDailyLimit();
+}
+function consumeCurrentQuery(): void {
+    if(!empty($GLOBALS['seoQueryConsumed']))return;
+    if(!consumeQuery($GLOBALS['seoUser']))failDailyLimit();
+    $GLOBALS['seoQueryConsumed']=true;
+}
+function refundCurrentQuery(): void {
+    if(empty($GLOBALS['seoQueryConsumed']))return;
+    accountDb()->prepare('UPDATE usage SET queries=MAX(0,queries-1) WHERE user_id=? AND day=?')->execute([(int)$GLOBALS['seoUser']['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d')]);
+    $GLOBALS['seoQueryConsumed']=false;
+}
 function reserveCurrentUser(float $reserve): void {
-    if(!reserveUserBudget($GLOBALS['seoUser'],$reserve))fail(429,'API allowance reached. Cached queries may still be available.','Límite de API alcanzado. Las consultas en caché pueden seguir disponibles.');
+    // All live handlers hold the provider lock. A provider-budget rejection should not use up a query.
+    consumeCurrentQuery();
+    if(!reserveUserBudget($GLOBALS['seoUser'],$reserve)){
+        refundCurrentQuery();
+        fail(429,'API allowance reached. Cached queries may still be available.','Límite de API alcanzado. Las consultas en caché pueden seguir disponibles.','api_allowance');
+    }
 }
 function settleCurrentUser(float $reserve,float $actual): void {settleUserBudget($GLOBALS['seoUser'],$reserve,$actual);}

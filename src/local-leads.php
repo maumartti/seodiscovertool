@@ -22,7 +22,7 @@ function localOpportunity(array $row): ?int {
 function localLeads(array $in,int $country,string $language,string $creds): never {
     $term=$in['term']??null;$city=$in['city']??null;
     if(!is_string($term)||!is_string($city)||trim($term)===''||trim($city)===''||strlen($term)>160||strlen($city)>160||preg_match('/[\x00-\x1f]/',$term.$city)) fail(400,'Enter a business category and city.','Ingresa un rubro y una ciudad.');
-    $term=trim($term);$city=trim($city);
+    $term=trim($term);$city=trim($city);$rowLimit=isFreeRequest()?FREE_LOCAL_BUSINESSES:50;
     $dir='/var/lib/seodiscovertool';if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
     $lock=@fopen($dir.'/budget.lock','c');if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
     $ledger=$dir.'/budget-'.gmdate('Y-m-d').'.json';$spent=0.0;
@@ -57,7 +57,7 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
         if($profileOnly)$domain=null;
         if($domain)$targets[$domain]=true;
         $rows[]=['name'=>$item['title'],'address'=>$item['address']??null,'city'=>$item['address_info']['city']??null,'phone'=>$item['phone']??null,'website'=>$website,'profile_only'=>(bool)$profileOnly,'domain'=>$domain,'category'=>$item['category']??null,'rating'=>$item['rating']['value']??null,'reviews'=>$item['rating']['votes_count']??null,'map_position'=>$item['rank_group']??null,'rank'=>null,'traffic'=>null,'keywords'=>null];
-        if(count($rows)>=50)break;
+        if(count($rows)>=$rowLimit)break;
     }
     $errors=[];$ranks=[];$traffic=[];
     if($targets){
