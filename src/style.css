@@ -23,3 +23,10 @@
 .metric-info:hover,.metric-info:focus-visible,.metric-info[aria-expanded=true]{border-color:var(--blue);color:var(--blue);background:var(--light)}
 .metric-tooltip{position:fixed;z-index:1000;max-width:min(300px,calc(100vw - 20px));width:max-content;background:#142d54;color:white;box-shadow:0 7px 25px #142d5435;border-radius:8px;padding:10px 13px;font-size:13px;line-height:1.5;font-weight:450;white-space:normal;pointer-events:none}
 @media(hover:none){.metric-info{width:24px;height:24px;font-size:13px}}
+
+/* Country summary: keep the same bordered card style as the keyword metrics. */
+.keyword-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.keyword-metrics .metric{min-width:0}
+.keyword-metrics .metric-country small{font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.country-flag{display:block;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:30px;line-height:1.15;margin-top:4px}
+@media(max-width:700px){.keyword-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.country-flag{font-size:27px}}
