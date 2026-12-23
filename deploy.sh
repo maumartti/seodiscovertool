@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Public web assets must remain readable even after private credential setup.
+umask 022
 cd "$(dirname "$0")"
 if [ "$(id -u)" -ne 0 ]; then echo "Run as root (sudo bash deploy.sh)"; exit 1; fi
 for cmd in python3 rsync openssl; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
@@ -37,8 +39,8 @@ done
 install -d -m 0755 "$WEBROOT"
 # Preserve existing files. Back up webroot before overlaying generated pages.
 install -d -m 0700 /var/backups/seodiscovertool
-tar --exclude='./.git' -czf "/var/backups/seodiscovertool/site-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$WEBROOT" .
-rsync -r --chown=root:www-data --chmod=D755,F644 public/ "$WEBROOT/"
+(umask 077; tar --exclude='./.git' -czf "/var/backups/seodiscovertool/site-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$WEBROOT" .)
+rsync -rtp --chown=root:www-data --chmod=D755,F644 public/ "$WEBROOT/"
 # Credentials and account database remain outside the document root.
 if command -v apache2ctl >/dev/null; then apache2ctl configtest; systemctl reload apache2; fi
 echo "Deployed: https://seodiscovertool.com/"
