@@ -3,6 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [ "$(id -u)" -ne 0 ]; then echo "Run as root (sudo bash deploy.sh)"; exit 1; fi
 for cmd in python3 rsync openssl; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
+PHP_BIN=$(command -v php8.3 || command -v php || true)
+if [ -n "$PHP_BIN" ]; then
+  for f in src/api.php src/domain-report.php src/local-leads.php; do "$PHP_BIN" -l "$f"; done
+  "$PHP_BIN" tests/test_reports.php
+else
+  echo "PHP CLI unavailable: cannot verify backend syntax"; exit 1
+fi
 WEBROOT=/var/www/seodiscovertool
 CONFIG=/etc/seodiscovertool
 STATE=/var/lib/seodiscovertool

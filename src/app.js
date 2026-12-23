@@ -14,6 +14,7 @@ const form=$('tool-form'), mode=document.querySelector('[data-tool]')?.dataset.t
 // Country selects its primary Labs language automatically; other languages can use Google Ads.
 const countrySelect=$('country'), languageSelect=$('language');
 const adsWarning=()=>t('Google Ads data: volume, CPC and ad competition; organic KD and intent are unavailable. Estimated request cost: $0.09.','Datos de Google Ads: volumen, CPC y competencia publicitaria; KD orgánico e intención no disponibles. Costo estimado: $0.09.');
+const domainUnavailable=()=>t('Domain analysis requires a supported Labs country and language.','El análisis de dominios requiere un país e idioma compatibles con Labs.');
 const allSiteSearchLanguages={en:'English',es:'Spanish',de:'German',fr:'French',it:'Italian',pt:'Portuguese'};
 const languageUnavailable=()=>t('The provider does not have this country and language combination. No query will be charged.','El proveedor no tiene datos para esta combinación de país e idioma. No se cobrará ninguna consulta.');
 const difficultyUnavailable=()=>t('Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
@@ -34,9 +35,9 @@ if(countrySelect&&languageSelect){
  countrySelect.replaceChildren(...countryOptions);countrySelect.value=selected;
  function updateLanguageNotice(){
   const source=selectedLanguageSource(), ads=source==='google_ads', unavailable=source==='', note=$('language-note'), kd=$('maxkd');
-  if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
+  if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(['domain','leads'].includes(mode)?domainUnavailable():mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
   if(kd){if(ads)kd.value='100';kd.disabled=ads;}
-  const submit=$('submit-tool');if(submit)submit.disabled=unavailable||(ads&&mode==='difficulty');
+  const submit=$('submit-tool');if(submit)submit.disabled=unavailable||(ads&&['difficulty','domain','leads'].includes(mode));
  }
  function updateSearchLanguages(){
   let labs={},ads={};try{labs=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}');ads=JSON.parse(countrySelect.selectedOptions[0]?.dataset.adsLanguages||'{}')}catch{}
@@ -121,22 +122,183 @@ function tableMeta(data){
  const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
  show(html,rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
+const domainEstimate=()=>t('Complete domain report: estimated provider charge $0.114. Continue?','Informe completo del dominio: costo estimado de API $0.114. ¿Continuar?');
+const domainSectionLabels=()=>({
+ overview:t('Search visibility','Visibilidad en buscadores'),summary:t('Link profile — global','Perfil de enlaces — global'),
+ keywords:t('Top organic keywords','Principales palabras orgánicas'),backlinks:t('Top backlinks — global','Principales backlinks — global'),
+ referrers:t('Referring domains — global','Dominios referentes — global'),competitors:t('Search competitors','Competidores en buscadores')
+});
+const domainNumber=n=>n==null||!Number.isFinite(Number(n))?'—':fmt(Math.round(Number(n)));
+function domainMetric(label,value,help=''){
+ return '<div class="metric"'+(help?' title="'+esc(help)+'"':'')+'><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
+}
+function domainUrl(value){
+ if(!value)return '—';
+ return '<span class="domain-url" title="'+esc(value)+'">'+esc(value)+'</span>';
+}
+function reportTable(items,columns,id){
+ if(!items?.length)return '<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
+ return '<div class="tablewrap"><table class="domain-table" data-report-table="'+id+'"><thead><tr>'+columns.map(([label],i)=>'<th><button type="button" class="sortbtn" data-report-sort="'+i+'">'+esc(label)+' ↕</button></th>').join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+columns.map(([label,fn])=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function domainPanel(key,report,contents){
+ const label=domainSectionLabels()[key],error=report.errors?.[key];
+ return '<section class="report-panel"><h3>'+esc(label)+'</h3>'+(!report.sections?.[key]?'<p class="notice error">'+esc(t('This section is unavailable.','Esta sección no está disponible.'))+(error?' ('+esc(error)+')':'')+'</p>':contents)+'</section>';
+}
+function rankingChart(organic){
+ const bins=[['1','pos_1'],['2–3','pos_2_3'],['4–10','pos_4_10'],['11–20','pos_11_20'],['21–30','pos_21_30'],['31–40','pos_31_40'],['41–50','pos_41_50'],['51–60','pos_51_60'],['61–70','pos_61_70'],['71–80','pos_71_80'],['81–90','pos_81_90'],['91–100','pos_91_100']];
+ if(!bins.some(([,key])=>organic[key]!=null))return '<p class="subtle">—</p>';
+ const max=Math.max(1,...bins.map(([,key])=>Number(organic[key])||0));
+ return '<div class="ranking-chart" aria-label="'+esc(t('Organic position distribution','Distribución de posiciones orgánicas'))+'">'+bins.map(([label,key],i)=>{
+  const value=organic[key],n=Number(value)||0;
+  return '<div class="rank-bin"><span>'+domainNumber(value)+'</span><div class="rank-track"><i class="'+(i<3?'top-rank':'')+'" style="height:'+Math.min(100,Math.max(0,n/max*100))+'%"></i></div><small>'+label+'</small></div>';
+ }).join('')+'</div>';
+}
+function domainReportView(report){
+ const s=report.sections||{},o=s.overview?.organic||{},p=s.overview?.paid||{},b=s.summary||{};
+ const labels={
+ traffic:t('Estimated organic visits / month','Visitas orgánicas estimadas / mes'),organic:t('Organic keywords','Palabras clave orgánicas'),
+ authority:t('Domain Rank (0–100)','Autoridad del dominio (0–100)'),backlinks:t('Backlinks','Backlinks'),
+ referring:t('Referring domains','Dominios referentes'),spam:t('Backlink spam score','Spam Score de backlinks'),position:t('Position','Posición'),
+ url:t('Ranking URL','URL posicionada'),anchor:t('Anchor text','Texto ancla'),source:t('Source URL','URL de origen'),target:t('Target URL','URL de destino'),
+ domain:t('Domain','Dominio'),follow:t('Link attribute','Atributo del enlace'),first:t('First seen','Primera detección'),shared:t('Shared keywords','Palabras en común'),
+ rank:t('Link contribution (0–100)','Autoridad aportada (0–100)'),paid:t('Estimated paid visits / month','Visitas pagadas estimadas / mes')
+ };
+ const cols={
+  keywords:[[t('Keyword','Palabra clave'),r=>esc(r.keyword??'—')],[labels.position,r=>domainNumber(r.position)],[t('Volume','Volumen'),r=>domainNumber(r.volume)],['KD',r=>domainNumber(r.kd)],[labels.traffic,r=>domainNumber(r.traffic)],[labels.url,r=>domainUrl(r.url)]],
+  backlinks:[[labels.source,r=>domainUrl(r.url_from)],[labels.target,r=>domainUrl(r.url_to)],[labels.anchor,r=>esc(r.anchor||'—')],[labels.authority,r=>domainNumber(r.domain_from_rank)],[labels.follow,r=>r.dofollow==null?'—':r.dofollow?'<span class="pill green">Follow</span>':'<span class="pill">Nofollow</span>'],[labels.spam,r=>domainNumber(r.backlink_spam_score)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
+  referrers:[[labels.domain,r=>esc(r.domain??'—')],[labels.backlinks,r=>domainNumber(r.backlinks)],[labels.rank,r=>domainNumber(r.rank)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
+  competitors:[[labels.domain,r=>esc(r.domain??'—')],[labels.shared,r=>domainNumber(r.intersections)],[labels.organic,r=>domainNumber(r.keywords)],[labels.traffic,r=>domainNumber(r.traffic)]]
+ };
+ const csvRows=[[t('Domain','Dominio'),report.domain],[t('Country','País'),report.country?.name??''],[labels.authority,b.rank],[labels.traffic,o.etv],[labels.organic,o.count],[labels.backlinks,b.backlinks],[labels.referring,b.referring_domains],[labels.spam,b.backlinks_spam_score]];
+ const csvKeys={keywords:['keyword','position','volume','kd','traffic','url'],backlinks:['url_from','url_to','anchor','domain_from_rank','dofollow','backlink_spam_score','first_seen'],referrers:['domain','backlinks','rank','first_seen'],competitors:['domain','intersections','keywords','traffic']};
+ const tablePanels=Object.entries(cols).map(([key,columns])=>{
+   const rows=s[key]?.items||[];csvRows.push([], [domainSectionLabels()[key]],columns.map(c=>c[0]),...rows.map(r=>csvKeys[key].map(k=>r[k])));
+   return domainPanel(key,report,'<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(rows.length)+(s[key]?.total!=null?' / '+fmt(s[key].total):'')+'</p>'+reportTable(rows,columns,key));
+ }).join('');
+ const html='<div class="report-intro"><div><h2>'+esc(report.domain)+'</h2><p class="subtle">'+esc(t('Search market','Mercado de búsqueda'))+': '+esc(report.country?.name)+' · '+esc(report.languageName||'')+'</p></div><p class="report-cost">'+t('Request cost','Costo de consulta')+' <strong>'+ (report.cost==null?'—':'$'+Number(report.cost).toFixed(4))+'</strong></p></div>'+
+ '<div class="metrics domain-metrics">'+countryMetric(report.country)+domainMetric(labels.authority,domainNumber(b.rank),t('DataForSEO link authority, not Moz DA or Ahrefs DR.','Autoridad de enlaces de DataForSEO, no DA de Moz ni DR de Ahrefs.'))+domainMetric(labels.traffic,domainNumber(o.etv))+domainMetric(labels.organic,domainNumber(o.count))+domainMetric(labels.backlinks,domainNumber(b.backlinks))+domainMetric(labels.referring,domainNumber(b.referring_domains))+domainMetric(labels.spam,domainNumber(b.backlinks_spam_score))+domainMetric(labels.paid,domainNumber(p.etv))+'</div>'+
+ '<div class="report-columns">'+domainPanel('overview',report,'<p class="subtle">'+t('Organic position distribution','Distribución de posiciones orgánicas')+'</p>'+rankingChart(o)+'<div class="metrics report-changes">'+domainMetric(t('New rankings','Nuevos rankings'),domainNumber(o.is_new))+domainMetric(t('Improved rankings','Rankings mejorados'),domainNumber(o.is_up))+domainMetric(t('Lost rankings','Rankings perdidos'),domainNumber(o.is_lost))+domainMetric(t('Declined rankings','Rankings empeorados'),domainNumber(o.is_down))+'</div>')+
+ domainPanel('summary',report,'<div class="metrics report-changes">'+domainMetric(t('Referring pages','Páginas referentes'),domainNumber(b.referring_pages))+domainMetric(t('Referring IPs','IP referentes'),domainNumber(b.referring_ips))+domainMetric(t('Broken backlinks','Backlinks rotos'),domainNumber(b.broken_backlinks))+domainMetric(t('Domain spam score','Spam Score del dominio'),domainNumber(b.target_spam_score))+domainMetric(t('Crawled pages','Páginas rastreadas'),domainNumber(b.crawled_pages))+domainMetric(t('Broken pages','Páginas rotas'),domainNumber(b.broken_pages))+'</div>')+'</div>'+tablePanels+'<p class="subtle">'+t('Source: DataForSEO. Search traffic and rankings are estimates for the selected market; link metrics are global. A dash means unavailable, not zero.','Fuente: DataForSEO. Tráfico y posiciones son estimaciones del mercado seleccionado; los enlaces son globales. Un guion significa no disponible, no cero.')+'</p>';
+ show(html,csvRows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'domain-report.csv');
+ $('result-content').querySelectorAll('[data-report-sort]').forEach(button=>button.addEventListener('click',()=>{
+   const table=button.closest('table'),body=table.tBodies[0],index=Number(button.dataset.reportSort),dir=button.dataset.dir==='asc'?'desc':'asc';
+   table.querySelectorAll('[data-report-sort]').forEach(b=>{b.textContent=b.textContent.replace(/ [↑↓↕]$/,' ↕');delete b.dataset.dir});
+   button.dataset.dir=dir;button.textContent=button.textContent.replace(/ ↕$/,dir==='asc'?' ↑':' ↓');
+   const numeric=x=>Number(x.replaceAll(fmtLocale==='en-US'?',':'.','').replace(/\s/g,''));
+   Array.from(body.rows).sort((a,b)=>{const av=a.cells[index].textContent.trim(),bv=b.cells[index].textContent.trim(),an=numeric(av),bn=numeric(bv);if(av==='—')return bv==='—'?0:1;if(bv==='—')return -1;return (dir==='asc'?1:-1)*(Number.isFinite(an)&&Number.isFinite(bn)&&av&&bv?an-bn:av.localeCompare(bv,fmtLocale))}).forEach(r=>body.appendChild(r));
+ }));
+}
+
+let historySelection='',difficultyFilter='all';
+const validHistory=r=>(Array.isArray(r?.history)?r.history:[]).filter(x=>Number.isFinite(x.search_volume)&&x.search_volume>=0&&x.month>=1&&x.month<=12).sort((a,b)=>a.year-b.year||a.month-b.month).slice(-12);
+function monthLabel(x){return new Intl.DateTimeFormat(fmtLocale,{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(x.year,x.month-1,1)))}
+function historyDetails(r){
+ const hist=validHistory(r),peak=hist.reduce((best,x)=>!best||x.search_volume>best.search_volume?x:best,null);
+ return {hist,peak,latest:hist.at(-1),avg:hist.length?hist.reduce((n,x)=>n+x.search_volume,0)/hist.length:null};
+}
+function keywordFocusView(data){
+ const isVolume=mode==='volume';
+ const cost=data.cost==null?'—':'$'+Number(data.cost).toFixed(4);
+ const summary='<div class="metrics keyword-metrics">'+countryMetric(data.country)+domainMetric(t('Results shown','Resultados mostrados'),fmt(rows.length))+domainMetric(isVolume?t('Keywords with history','Palabras con historial'):t('KD 0–20','KD 0–20'),fmt(rows.filter(r=>isVolume?validHistory(r).length:r.kd!=null&&r.kd<=20).length))+domainMetric(t('Request cost','Costo de consulta'),cost)+'</div>';
+ let html=summary,csv=[],downloadName='';
+ if(isVolume){
+   const options=rows.filter(r=>validHistory(r).length);
+   const chosen=options.find(r=>r.keyword===historySelection)||options[0];
+   if(chosen)historySelection=chosen.keyword;
+   const details=historyDetails(chosen),max=Math.max(1,...details.hist.map(x=>x.search_volume));
+   html+='<section class="report-panel"><div class="focus-heading"><div><h3>'+t('Monthly search history','Historial mensual de búsquedas')+'</h3><p class="subtle">'+t('Compare seasonality and peaks using historical search volumes.','Compara estacionalidad y picos con el historial de búsquedas.')+'</p></div>'+(options.length?'<select id="history-keyword" aria-label="'+esc(t('Keyword','Palabra clave'))+'">'+options.map(r=>'<option value="'+esc(r.keyword)+'" '+(r===chosen?'selected':'')+'>'+esc(r.keyword)+'</option>').join('')+'</select>':'')+'</div>';
+   if(chosen)html+='<div class="metrics">'+domainMetric(t('Latest reported month','Último mes informado'),fmt(details.latest.search_volume))+domainMetric(t('Average of available months','Promedio de meses disponibles'),domainNumber(details.avg))+domainMetric(t('Peak month','Mes de mayor volumen'),monthLabel(details.peak)+' · '+fmt(details.peak.search_volume))+'</div><div class="volume-chart" aria-label="'+esc(t('Monthly search history','Historial mensual de búsquedas'))+'">'+details.hist.map(x=>'<div class="volume-bin" title="'+esc(monthLabel(x)+': '+fmt(x.search_volume))+'"><span>'+fmt(x.search_volume)+'</span><div class="volume-track"><i style="height:'+Math.min(100,x.search_volume/max*100)+'%"></i></div><small>'+esc(monthLabel(x))+'</small></div>').join('')+'</div>';
+   else html+='<p class="empty">'+t('No monthly history is available.','No hay historial mensual disponible.')+'</p>';
+   html+='</section>';
+   const sorted=rows.slice().sort((a,b)=>(b.volume??-1)-(a.volume??-1));
+   const cols=[t('Keyword','Palabra clave'),t('Volume','Volumen'),t('Latest reported month','Último mes informado'),t('Average of available months','Promedio de meses disponibles'),t('Peak month','Mes de mayor volumen'),t('Trend','Tendencia')];
+   html+='<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+sorted.map(r=>{const d=historyDetails(r);return '<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+fmt(d.latest?.search_volume)+'</td><td>'+domainNumber(d.avg)+'</td><td>'+(d.peak?esc(monthLabel(d.peak))+' · '+fmt(d.peak.search_volume):'—')+'</td><td>'+trend(r.history)+'</td></tr>'}).join('')+'</tbody></table></div>';
+   csv=[cols.slice(0,5),...sorted.map(r=>{const d=historyDetails(r);return [r.keyword,r.volume,d.latest?.search_volume,d.avg==null?'':Math.round(d.avg),d.peak?monthLabel(d.peak):'']}),[],[t('Keyword','Palabra clave'),t('Month','Mes'),t('Volume','Volumen')],...sorted.flatMap(r=>validHistory(r).map(x=>[r.keyword,x.year+'-'+String(x.month).padStart(2,'0'),x.search_volume]))];downloadName='keyword-volume.csv';
+ }else{
+   const groups=[['0–20',r=>r.kd!=null&&r.kd<=20,'green'],['21–50',r=>r.kd!=null&&r.kd>20&&r.kd<=50,'amber'],['51–100',r=>r.kd!=null&&r.kd>50,'blue']];
+   html+='<section class="report-panel"><h3>'+t('Difficulty distribution','Distribución de dificultad')+'</h3><div class="difficulty-bands">'+groups.map(([label,filter,color])=>{const count=rows.filter(filter).length;return '<button type="button" class="difficulty-band '+color+'" data-kd-filter="'+label+'" aria-pressed="'+String(difficultyFilter===label)+'"><span>KD '+label+'</span><strong>'+fmt(count)+'</strong><span class="band-track"><i style="width:'+count/Math.max(1,rows.length)*100+'%"></i></span></button>'}).join('')+'</div><div class="focus-heading"><p class="subtle">'+t('Click a band to filter by organic difficulty. Lower KD and meaningful search volume may indicate an opportunity.','Pulsa un rango para filtrar por dificultad orgánica. Una KD baja y un volumen relevante pueden señalar una oportunidad.')+'</p><button type="button" class="button secondary small" id="show-all-kd">'+t('Show all','Mostrar todas')+'</button></div></section>';
+   const filtered=rows.filter(r=>difficultyFilter==='all'||groups.find(g=>g[0]===difficultyFilter)?.[1](r)).sort((a,b)=>a.kd==null?b.kd==null?0:1:b.kd==null?-1:a.kd-b.kd||(b.volume??0)-(a.volume??0));
+   const cols=[t('Keyword','Palabra clave'),'KD (0–100)',t('Difficulty','Dificultad'),t('Volume','Volumen'),t('Intent','Intención')];
+   const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
+   html+='<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th title="'+esc(c==='KD (0–100)'?metricHelp.kd:c)+'">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+filtered.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.kd)+'</td><td>'+(r.kd==null?'—':'<span class="kd-meter" title="KD '+esc(r.kd)+'"><i class="'+(r.kd<=20?'low':r.kd<=50?'medium':'high')+'" style="width:'+Math.max(0,Math.min(100,r.kd))+'%"></i></span>')+'</td><td>'+fmt(r.volume)+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td></tr>').join('')+'</tbody></table></div>';
+   if(!filtered.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
+   csv=[[cols[0],cols[1],cols[3],cols[4]],...filtered.map(r=>[r.keyword,r.kd,r.volume,r.intent])];downloadName='keyword-difficulty.csv';
+ }
+ html+='<p class="subtle">'+(isVolume?t('Search volume is an estimate for the selected country and language. It is not total global traffic.','El volumen es una estimación para el país e idioma seleccionados. No representa tráfico mundial.'):metricHelp.kd)+'</p>';
+ show(html,csv.map(r=>r.map(csvCell).join(',')).join('\r\n'),downloadName);
+ $('history-keyword')?.addEventListener('change',e=>{historySelection=e.target.value;keywordFocusView(data)});
+ $('result-content').querySelectorAll('[data-kd-filter]').forEach(button=>button.addEventListener('click',()=>{difficultyFilter=difficultyFilter===button.dataset.kdFilter?'all':button.dataset.kdFilter;keywordFocusView(data)}));
+ $('show-all-kd')?.addEventListener('click',()=>{difficultyFilter='all';keywordFocusView(data)});
+}
+
+let leadFilter='all';
+function leadsView(data){
+ const rows=data.items||[],country=data.country;
+ const shown=rows.filter(r=>leadFilter==='all'||(leadFilter==='no-site'&&(!r.website||r.profile_only))||(leadFilter==='seo'&&r.domain&&r.opportunity>=55)||(leadFilter==='phone'&&r.phone));
+ const label=t('Website not listed','Web no indicada');
+ let html='<div class="report-intro"><div><h2>'+esc(data.term)+' · '+esc(data.city)+'</h2><p class="subtle">'+esc(country.name)+' · '+esc(data.languageName||'')+'</p></div><p class="report-cost">'+t('Request cost','Costo de consulta')+' <strong>'+(data.cost==null?'—':'$'+Number(data.cost).toFixed(4))+'</strong></p></div>';
+ html+='<div class="metrics domain-metrics">'+countryMetric(country)+domainMetric(t('Businesses found','Negocios encontrados'),fmt(rows.length))+domainMetric(label,fmt(rows.filter(r=>!r.website||r.profile_only).length))+domainMetric(t('SEO opportunities','Oportunidades SEO'),fmt(rows.filter(r=>r.domain&&r.opportunity>=55).length))+'</div>';
+ if(Object.keys(data.errors||{}).length)html+='<p class="notice error">'+t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.')+'</p>';
+ html+='<div class="focus-heading"><h3>'+t('Local business opportunities','Oportunidades de negocios locales')+'</h3><select id="lead-filter" aria-label="'+esc(t('Filter businesses','Filtrar negocios'))+'">'+[['all',t('All businesses','Todos los negocios')],['no-site',label],['seo',t('SEO opportunities','Oportunidades SEO')],['phone',t('Phone listed','Teléfono indicado')]].map(([v,l])=>'<option value="'+v+'" '+(v===leadFilter?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></div>';
+ const cols=[t('Business','Negocio'),t('Phone','Teléfono'),t('Rating / reviews','Valoración / reseñas'),t('Website','Sitio web'),t('Domain Rank (0–100)','Autoridad del dominio (0–100)'),t('Estimated organic visits / month','Visitas orgánicas estimadas / mes'),t('Opportunity score','Puntaje de oportunidad'),t('Domain Overview','Análisis de dominio')];
+ html+='<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(shown.length)+'</p><div class="tablewrap"><table class="domain-table lead-table"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+shown.map(r=>{
+   const score=r.opportunity,analysis=r.domain?(locale==='en'?'':'/'+locale)+'/domain-overview/?domain='+encodeURIComponent(r.domain)+'&amp;country='+encodeURIComponent(data.countryCode)+'&amp;language='+encodeURIComponent(data.languageCode):'';
+   let site='—';if(r.website){try{const u=new URL(r.website);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)site='<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(r.domain||u.hostname)+'</a>'}catch{}}
+   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+esc(r.phone||'—')+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+domainNumber(r.rank)+'</td><td>'+domainNumber(r.traffic)+'</td><td>'+(score==null?'—':'<span class="pill '+(score>=80?'green':score>=55?'amber':'')+'">'+fmt(score)+'/100</span>')+'</td><td>'+(analysis?'<a class="button secondary small" href="'+analysis+'">'+t('Analyze domain','Analizar dominio')+'</a>':'—')+'</td></tr>';
+ }).join('')+'</tbody></table></div>';
+ if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
+ html+='<p class="subtle">'+t('Priority score: no phone = 0; website not listed with a phone = 100; weak authority (≤20) and traffic (<100) = 80; one weak metric = 55; otherwise = 20. Missing SEO data is not scored. Verify listings before contacting businesses.','Puntaje: sin teléfono = 0; web no indicada con teléfono = 100; autoridad (≤20) y tráfico (<100) bajos = 80; un indicador bajo = 55; resto = 20. No se puntúa si faltan métricas SEO. Verifica las fichas antes de contactar negocios.')+'</p>';
+ show(html);
+ $('lead-filter')?.addEventListener('change',e=>{leadFilter=e.target.value;leadsView(data)});
+}
+
+if(mode==='domain'){
+ const params=new URLSearchParams(location.search);
+ if(params.has('domain'))$('domain').value=params.get('domain').slice(0,253);
+ if(params.has('country')&&Array.from(countrySelect.options).some(o=>o.value===params.get('country'))){
+  countrySelect.value=params.get('country');countrySelect.dispatchEvent(new Event('change'));
+ }
+ if(params.has('language')&&Array.from(languageSelect.options).some(o=>o.value===params.get('language'))){
+  languageSelect.value=params.get('language');languageSelect.dispatchEvent(new Event('change'));
+ }
+}
 async function submit(e){
  e.preventDefault();$('results').hidden=true;status('');const button=$('submit-tool');button.disabled=true;
  try{
-  if(['ideas','volume','difficulty'].includes(mode)){
+  if(mode==='leads'){
+   if(selectedLanguageSource()!=='labs')throw Error(domainUnavailable());
+   if(!window.confirm(t('Find up to 50 businesses with SEO metrics. Estimated API charge: $0.046. Continue?','Buscar hasta 50 negocios con métricas SEO. Cargo estimado de API: $0.046. ¿Continuar?')))return;
+   const requestedCountry=resultCountry(),countryCode=Number(val('country')),languageCode=val('language'),languageName=languageSelect.selectedOptions[0]?.textContent;
+   status(t('Finding businesses and checking domain metrics…','Buscando negocios y consultando métricas de dominio…'));
+   const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,term:val('term'),city:val('city'),country:countryCode,language:languageCode,access:val('access'),report_confirmed:true})});
+   let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
+   if(!response.ok||!data.ok)throw Error(apiError(data));
+   data.country=requestedCountry;data.countryCode=countryCode;data.languageCode=languageCode;data.languageName=languageName;leadFilter='all';leadsView(data);
+   status(Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
+  }else if(mode==='domain'){
+   if(selectedLanguageSource()!=='labs')throw Error(domainUnavailable());
+   let target;try{const raw=val('domain');target=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(target.username||target.password||target.port||!target.hostname.includes('.'))throw Error()}catch{throw Error(t('Enter a valid domain or website URL.','Ingresa un dominio o URL válida.'))}
+   if(!window.confirm(domainEstimate()))return;
+   const requestedCountry=resultCountry(),languageName=languageSelect.selectedOptions[0]?.textContent;
+   status(t('Analyzing domain and backlinks…','Analizando dominio y backlinks…'));
+   const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,domain:target.hostname,country:Number(val('country')),language:val('language'),access:val('access'),report_confirmed:true})});
+   let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
+   if(!response.ok||!data.ok)throw Error(apiError(data));
+   data.country=requestedCountry;data.languageName=languageName;domainReportView(data);
+   status(data.cached?t('Loaded from cache; no new provider charge.','Cargado de caché; sin nuevo cargo.'):Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
+  }else if(['ideas','volume','difficulty'].includes(mode)){
    const keyword=val('keyword');const min=Number(val('minvol')||0),max=Number(val('maxkd')||100);
    if(mode==='ideas'&&(!Number.isInteger(min)||min<0||!Number.isInteger(max)||max<0||max>100))throw Error(t('Use a nonnegative volume and difficulty from 0 to 100.','Usa volumen no negativo y dificultad de 0 a 100.'));
    const source=selectedLanguageSource(),ads=source==='google_ads';
    if(!source)throw Error(languageUnavailable());
-   if(ads&&mode==='difficulty')throw Error(difficultyUnavailable());
+   if(ads&&['difficulty','domain','leads'].includes(mode))throw Error(difficultyUnavailable());
    if(ads&&!window.confirm(adsWarning()+' '+t('Continue?','¿Continuar?')))return;
    const requestedCountry=resultCountry();
    status(t('Retrieving keyword data…','Consultando datos de palabras clave…'));
    const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,keyword,country:Number(val('country')),language:val('language'),limit:Number(val('limit')||10),minvol:min,maxkd:ads?100:max,access:val('access'),ads_confirmed:ads})});
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    if(!response.ok||!data.ok)throw Error(apiError(data));
-   data.country=requestedCountry;rows=data.items;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};tableMeta(data);status(data.cached?t('Loaded from cache; no new provider charge.','Cargado de caché; sin nuevo cargo.'):t('Research complete.','Consulta completada.'));
+   data.country=requestedCountry;rows=data.items;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};historySelection='';difficultyFilter='all';if(mode==='ideas')tableMeta(data);else keywordFocusView(data);status(data.cached?t('Loaded from cache; no new provider charge.','Cargado de caché; sin nuevo cargo.'):t('Research complete.','Consulta completada.'));
   }else if(mode==='serp'||mode==='meta'){
    const title=val('page-title'),desc=val('description'),url=val('page-url')?absoluteUrl(val('page-url')):'';
    if(!title&&!desc)throw Error(t('Enter a title or description.','Ingresa título o descripción.'));
@@ -157,7 +319,7 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
- }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=['ideas','volume','difficulty'].includes(mode)&&(selectedLanguageSource()===''||(mode==='difficulty'&&selectedLanguageSource()==='google_ads'))}
+ }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads'))}
 }
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});

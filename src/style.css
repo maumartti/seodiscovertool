@@ -30,3 +30,33 @@
 .keyword-metrics .metric-country small{font-weight:650;color:var(--ink);overflow-wrap:anywhere}
 .country-flag{display:block;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:30px;line-height:1.15;margin-top:4px}
 @media(max-width:700px){.keyword-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.country-flag{font-size:27px}}
+
+/* Domain analysis: overview cards, ranking distribution and separate datasets. */
+.report-intro{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}
+.report-intro h2{overflow-wrap:anywhere;color:var(--navy)}
+.report-cost{color:var(--muted);font-size:12px}.report-cost strong{display:block;font-size:19px;color:var(--navy)}
+.domain-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.domain-metrics .metric{min-width:0;padding:15px}.domain-metrics .metric strong{overflow-wrap:anywhere;font-size:clamp(18px,2vw,27px)}
+.report-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.report-panel{min-width:0;border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:16px;background:#fff}
+.report-panel h3{font-size:16px;color:var(--navy);margin:0 0 8px}.report-panel .tablewrap{margin-top:10px}
+.report-changes{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.report-changes .metric strong{font-size:19px}
+.ranking-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;gap:5px;margin:20px 0 14px;min-width:0}
+.rank-bin{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px}
+.rank-bin>span{font-size:10px;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg);min-height:30px}
+.rank-bin small{font-size:9px;white-space:nowrap;color:var(--muted)}.rank-track{height:100px;width:100%;background:#f2f6ff;border-radius:3px;display:flex;align-items:end;overflow:hidden}.rank-track i{display:block;width:100%;background:#9bbcf9;border-radius:3px 3px 0 0}.rank-track i.top-rank{background:var(--blue)}
+.domain-url{max-width:275px;display:block;overflow:hidden;text-overflow:ellipsis;color:var(--blue);font-weight:500}
+.domain-table td{font-size:12px}.domain-table td:first-child{font-weight:650}
+@media(max-width:1150px){.report-columns{grid-template-columns:1fr}}
+@media(max-width:700px){.domain-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.report-panel{padding:12px}.ranking-chart{gap:3px}.rank-bin small{font-size:8px}}
+.focus-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.focus-heading select{width:auto;max-width:100%;min-width:160px}
+.focus-heading p{flex:1;min-width:150px}
+.volume-chart{display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));align-items:end;gap:8px;margin-top:18px}
+.volume-bin{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}
+.volume-bin span,.volume-bin small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.volume-track{height:130px;width:100%;background:#f2f6ff;border-radius:5px;display:flex;align-items:end;overflow:hidden}.volume-track i{width:100%;background:linear-gradient(#77a8ff,var(--blue));border-radius:5px 5px 0 0}
+.difficulty-bands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.difficulty-band{font:inherit;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;color:var(--ink);text-align:left}.difficulty-band[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px #cfe1ff}.difficulty-band strong{display:block;font-size:27px;line-height:1.5}.difficulty-band>span:first-child{font-size:13px;font-weight:700}.band-track,.kd-meter{display:block;height:7px;min-width:70px;background:#e8eef7;border-radius:6px;overflow:hidden}.band-track i,.kd-meter i{display:block;height:100%;border-radius:6px;background:var(--blue)}.green .band-track i,.kd-meter .low{background:#2eaa78}.amber .band-track i,.kd-meter .medium{background:#e1a33e}.blue .band-track i,.kd-meter .high{background:#d46a64}
+@media(max-width:600px){.volume-chart{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:12px}.volume-track{height:80px}.difficulty-bands{gap:6px}.difficulty-band{padding:8px}}
+.lead-address{display:block;max-width:240px;white-space:normal;font-weight:400;color:var(--muted);font-size:11px}
+.lead-table td:first-child{min-width:180px}.lead-table .button{font-size:11px;min-height:30px;padding:5px 8px}

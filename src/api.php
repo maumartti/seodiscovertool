@@ -24,7 +24,7 @@ if ($secret === false || strlen(trim($secret)) < 24 || $creds === false || !str_
 $access = $in['access'] ?? null;
 if (!is_string($access) || strlen($access)>256 || !hash_equals(trim($secret), $access)) fail(403,'Invalid private beta access code.','Código de acceso beta incorrecto.');
 $mode = $in['mode'] ?? '';
-if (!in_array($mode,['ideas','volume','difficulty'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
+if (!in_array($mode,['ideas','volume','difficulty','domain','leads'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
 $country = $in['country'] ?? null; $language = $in['language'] ?? null;
 $locations=json_decode((string)@file_get_contents(__DIR__.'/assets/locations.json'),true);
 if (!is_array($locations) || count($locations)<20) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
@@ -39,6 +39,20 @@ if (is_int($country) && is_string($language)) {
     }
 }
 if ($source===null) fail(400,'Invalid country or language.','País o idioma inválido.');
+if ($mode==='leads') {
+    if ($source!=='labs') fail(422,'Domain analysis requires a supported Labs country and language.','El análisis de dominios requiere un país e idioma compatibles con Labs.');
+    if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
+    require_once __DIR__.'/domain-report.php';
+    require_once __DIR__.'/local-leads.php';
+    localLeads($in,$country,$language,trim($creds));
+}
+if ($mode==='domain') {
+    if ($source!=='labs') fail(422,'Domain analysis requires a supported Labs country and language.','El análisis de dominios requiere un país e idioma compatibles con Labs.');
+    if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
+    require_once __DIR__.'/domain-report.php';
+    domainReport($in,$country,$language,trim($creds));
+}
+
 if ($source==='google_ads' && $mode==='difficulty') fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
 if ($source==='google_ads' && ($in['ads_confirmed']??null)!==true) fail(422,'Confirm the Google Ads estimate before requesting data.','Confirma el costo estimado de Google Ads antes de consultar los datos.');
 $keyword = $in['keyword'] ?? null;

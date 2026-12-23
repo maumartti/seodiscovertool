@@ -19,3 +19,7 @@ DirectoryIndex index.html
         Header set Cache-Control "no-cache, must-revalidate"
     </FilesMatch>
 </IfModule>
+# Internal PHP helpers are included by the authenticated API, never served directly.
+<FilesMatch "^(domain-report|local-leads)\.php$">
+    Require all denied
+</FilesMatch>
