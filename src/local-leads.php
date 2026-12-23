@@ -33,11 +33,13 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
     }
     // Reserve three calls before contacting any provider.
     if($spent+0.15>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+    reserveCurrentUser(0.15);
     if(!saveLedger($ledger,$spent+0.15)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
     $market=['location_code'=>$country,'language_code'=>$language];
     $map=localProvider('serp/google/maps/live/advanced',$market+['keyword'=>$term.' '.$city,'depth'=>100],$creds);
     $accounted=settledBetaCharge(0.05,$map['cost'],$map['ok']);$cost=$map['cost']??0.0;$unknown=$map['cost']===null;
     if(!$map['ok']){
+        settleCurrentUser(0.15,$accounted);
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
         fail(502,'DataForSEO returned an error. Check the API dashboard (status '.$map['code'].').','DataForSEO devolvió un error. Revisa el panel (estado '.$map['code'].').');
     }
@@ -67,7 +69,8 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
         $accounted+=settledBetaCharge(0.05,$search['cost'],$search['ok']);$cost+=$search['cost']??0.0;$unknown=$unknown||$search['cost']===null;
         if(!$search['ok'])$errors['traffic']=$search['code'];else foreach($search['items'] as $r){if(is_array($r)&&isset($r['target']))$traffic[$r['target']]=$r['metrics']['organic']??[];}
     }
-    if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
+    settleCurrentUser(0.15,$accounted);
+        if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
     foreach($rows as &$row){
         $d=$row['domain'];if($d){$row['rank']=$ranks[$d]??null;$row['traffic']=$traffic[$d]['etv']??null;$row['keywords']=$traffic[$d]['count']??null;}
         $row['opportunity']=localOpportunity($row);

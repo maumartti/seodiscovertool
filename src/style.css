@@ -64,3 +64,47 @@
 .link-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 10px}
 .report-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
 .report-pagination .button:disabled{opacity:.45;cursor:not-allowed}
+/* Launch polish: richer tool cards, clean account workspace and plan comparison. */
+.toolcard{position:relative;transition:transform .18s,border-color .18s,box-shadow .18s}
+.toolcard:hover{transform:translateY(-3px);border-color:#95b8ff;box-shadow:0 12px 28px #1c4b9920}
+.toolcard:nth-child(2n) .tileicon{background:#e9f8f4;color:#098876}
+.toolcard:nth-child(3n) .tileicon{background:#f0edff;color:#7653ce}
+.toolcard:nth-child(5n) .tileicon{background:#fff2df;color:#b36e12}
+.side a.active{border-left:3px solid var(--blue);padding-left:9px;font-weight:750}
+.formcard,.resultcard{box-shadow:0 5px 22px #1844810a}
+.account-notice{align-items:center;flex-wrap:wrap}.account-notice .textlink{margin-left:auto;white-space:nowrap}
+.pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:790px;margin:30px auto 0;gap:22px}
+.price-card{background:white;border:1px solid var(--line);border-radius:18px;padding:30px;box-shadow:0 8px 25px #1c4b9909}
+.price-card.featured{border:2px solid #4d83f7;box-shadow:0 12px 30px #235de414}
+.price-card h3{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:20px}
+.price{font-size:44px;font-weight:800;color:var(--navy);margin:12px 0}.price small{font-size:14px;font-weight:500;color:var(--muted)}
+.price-card ul{list-style:none;padding:0;margin:15px 0 25px;display:grid;gap:13px}.price-card li{display:flex;align-items:center;gap:8px;color:#475e80;font-size:14px}.price-card li svg{color:#0a967a;flex-shrink:0}
+.price-card .button{width:100%;justify-content:center}
+.account-workspace{max-width:1200px;margin:auto;padding:45px 24px 65px}.account-layout{display:grid;grid-template-columns:1fr minmax(0,490px);gap:30px;align-items:stretch}
+.account-art{border-radius:20px;background:radial-gradient(circle at 90% 12%,#6298fc88,transparent 48%),linear-gradient(145deg,#102a55,#215ada);padding:45px;color:white;display:flex;flex-direction:column;justify-content:center}
+.account-art .brandmark{width:54px;height:54px;background:#ffffff18;margin-bottom:25px;border:1px solid #ffffff30}.account-art h1{color:white;font-size:clamp(30px,3.4vw,45px);line-height:1.12;letter-spacing:-1.3px}.account-art p{color:#dbe7ff;margin:14px 0 28px}
+.account-benefits{display:grid;gap:11px}.account-benefits div{display:flex;align-items:center;gap:12px;background:#ffffff13;border:1px solid #ffffff25;border-radius:10px;padding:13px}.account-benefits svg{width:22px;height:22px;color:#a6caff}
+.account-card{margin:0;padding:28px;display:flex;flex-direction:column;justify-content:center;min-width:0}.account-card h2{font-size:27px;color:var(--navy)}.account-card .link-tabs{margin:8px 0 18px}
+.google-button{display:flex;align-items:center;justify-content:center;gap:11px;padding:12px;border:1px solid #cdd9ec;border-radius:9px;font-weight:750;background:#fff;margin-top:20px}.google-button:hover{background:#f5f8fd}.google-g{font-weight:850;font-size:20px;color:#4285f4}
+.account-divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:18px 0}.account-divider::before,.account-divider::after{content:"";height:1px;background:var(--line);flex:1}
+.account-form{display:grid;gap:13px}.account-form label{display:grid;gap:5px}.account-form .button{justify-content:center;width:100%;margin-top:5px}
+.checkline{display:flex!important;align-items:start;gap:8px!important;font-weight:500}.checkline input{width:16px;height:16px;flex-shrink:0;margin-top:2px}
+.account-form a{color:var(--blue)}.account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.account-summary{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.account-nav{white-space:nowrap}.admin-panel{margin-top:22px}.admin-panel table td{font-size:12px}.admin-panel td:last-child{min-width:190px}.admin-panel button{margin:2px}
+@media(max-width:850px){.account-layout{grid-template-columns:1fr}.account-art{padding:26px}.account-art h1{font-size:32px}.account-benefits{grid-template-columns:1fr}.account-workspace{padding:22px 15px 40px}.account-card{padding:20px}.navright .account-nav{display:inline-flex;padding:8px 11px;font-size:12px}.pricing-grid{grid-template-columns:1fr}}
+/* Charts have accessible textual fallbacks and on-hover/keyboard data points. */
+.chart-canvas-wrap{position:relative;width:100%;overflow:hidden;margin-top:15px;background:linear-gradient(180deg,#ffffff,#f9fbff);border:1px solid #e3eaf5;border-radius:11px}
+.chart-canvas-wrap canvas{display:block;max-width:100%;outline-offset:-2px;cursor:crosshair}
+.chart-tip{position:absolute;pointer-events:none;z-index:1;max-width:170px;background:#132e57;color:#fff;padding:7px 10px;border-radius:7px;box-shadow:0 5px 15px #102d5830;font-size:12px;white-space:nowrap}
+.metric{background:linear-gradient(135deg,#fff 55%,#f3f7ff);border-top:3px solid #91b5fc}
+.domain-metrics .metric:nth-child(4n+2){background:linear-gradient(135deg,#fff 55%,#f3efff);border-top-color:#b49ce9}
+.domain-metrics .metric:nth-child(4n+3){background:linear-gradient(135deg,#fff 55%,#effbf7);border-top-color:#70cbb1}
+.domain-metrics .metric:nth-child(4n+4){background:linear-gradient(135deg,#fff 55%,#fff8ec);border-top-color:#e9bd68}
+.pill.red{color:#ad3d3b;background:#ffeded}
+.difficulty-band.green{background:#effbf5;border-color:#b8e6d5}
+.difficulty-band.amber{background:#fff9eb;border-color:#f2d9a5}
+.difficulty-band.blue{background:#fff1f1;border-color:#efd2d2}
+.tablewrap tbody tr:hover{background:#f4f8ff}
+.navright .account-nav{display:inline-flex}
+@media(max-width:1100px){.navlinks{display:none;position:absolute;left:0;right:0;top:76px;background:white;padding:18px;box-shadow:var(--shadow);border-bottom:1px solid var(--line);flex-direction:column;align-items:start}.navlinks.open{display:flex}.mobilemenu{display:grid;place-items:center;background:white;border:1px solid var(--line);border-radius:8px;width:36px;height:36px;color:var(--navy)}}
+@media(max-width:760px){.navlinks{top:65px}}

@@ -88,6 +88,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
         }
         $reserve=0.05*count($pending);
         if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+        reserveCurrentUser($reserve);
         if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
         // Parallel provider requests keep the complete report responsive.
         $multi=curl_multi_init();$handles=[];
@@ -118,6 +119,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
             }
         }
         curl_multi_close($multi);
+        settleCurrentUser($reserve,$accounted);
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
     }
     if(!$sections) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)(reset($errors)?:0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)(reset($errors)?:0).').');

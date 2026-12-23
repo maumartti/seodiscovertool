@@ -1,0 +1,30 @@
+<?php
+declare(strict_types=1);
+$temp=sys_get_temp_dir().'/seo-auth-test-'.bin2hex(random_bytes(8));mkdir($temp,0700);
+define('SEO_CONFIG',$temp);define('SEO_STATE',$temp);
+register_shutdown_function(function()use($temp){foreach(glob($temp.'/*')?:[] as $file)@unlink($file);@rmdir($temp);});
+require __DIR__.'/../src/auth.php';
+function check(bool $v,string $name):void {if(!$v){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
+file_put_contents($temp.'/admin.email','owner@example.com');
+$db=accountDb();
+$db->prepare('INSERT INTO users(email,name,google_sub,verified,created) VALUES(?,?,?,1,?)')->execute(['owner@example.com','Owner','google-owner',gmdate('c')]);
+$row=$db->query('SELECT * FROM users')->fetch();
+check(roleFor($row)==='admin','verified Google owner privilege');
+$row['google_sub']=null;check(roleFor($row)==='pending','unverified provider cannot become owner');
+check(validEmail("invalid\n@example.com")===null,'invalid email');
+check(safeReturn('//evil.example')==='/account/','reject external redirect');
+check(safeReturn('/es/domain-overview/?domain=example.com')==='/es/domain-overview/?domain=example.com','safe return');
+$db->prepare('INSERT INTO users(email,name,verified,approved,created) VALUES(?,?,1,1,?)')->execute(['free@example.com','Free',gmdate('c')]);
+$free=$db->query("SELECT * FROM users WHERE email='free@example.com'")->fetch();
+check(roleFor($free)==='free','approved free account');
+$GLOBALS['seoRequestDay']=gmdate('Y-m-d');$GLOBALS['seoRequestRole']='free';
+for($i=0;$i<10;$i++)check(consumeQuery($free),'free query allowance');
+check(!consumeQuery($free),'free daily limit');
+check(reserveUserBudget($free,.30),'reserve $0.30');
+check(!reserveUserBudget($free,.30),'monthly cap');
+settleUserBudget($free,.30,.114);check(usageTotals((int)$free['id'])['micros']===114000,'settlement');
+check(reserveUserBudget($free,.38),'remaining balance');
+check(!reserveUserBudget($free,.01),'remaining cap');
+check(roleFor(array_replace($free,['blocked'=>1]))==='blocked','blocked account');
+check(roleFor(array_replace($free,['plan'=>'pro']))==='pro','pro assigned');
+echo "PASS: account roles, quotas, reservations and redirects\n";

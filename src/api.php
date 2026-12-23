@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/budget.php';
+require_once __DIR__.'/auth.php';
 // Only this endpoint makes paid requests. Configuration and logs are outside the webroot.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -19,13 +20,20 @@ $raw = file_get_contents('php://input', false, null, 0, 16385);
 if ($raw === false || strlen($raw) > 16384) fail(413,'Request too large.','Solicitud demasiado grande.');
 $in = json_decode($raw,true);
 if (!is_array($in)) fail(400,'Invalid request.','Solicitud inválida.');
-$secret = @file_get_contents('/etc/seodiscovertool/beta.secret');
-$creds = @file_get_contents('/etc/seodiscovertool/dataforseo.credentials');
-if ($secret === false || strlen(trim($secret)) < 24 || $creds === false || !str_contains($creds, ':')) fail(503,'Private beta is not configured yet.','La beta privada aún no está configurada.');
-$access = $in['access'] ?? null;
-if (!is_string($access) || strlen($access)>256 || !hash_equals(trim($secret), $access)) fail(403,'Invalid private beta access code.','Código de acceso beta incorrecto.');
+if(!originAllowed()) fail(403,'Sign in to use this tool.','Inicia sesión para usar esta herramienta.');
+$creds=@file_get_contents('/etc/seodiscovertool/dataforseo.credentials');
+if($creds===false||!str_contains($creds,':')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
+try {
+    $user=accountUser();
+    if(!$user)fail(401,'Sign in to use this tool.','Inicia sesión para usar esta herramienta.');
+    $role=roleFor($user);
+    if(!in_array($role,['admin','free','pro'],true))fail(403,'Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.');
+    $GLOBALS['seoUser']=$user;$GLOBALS['seoRequestRole']=$role;$GLOBALS['seoRequestDay']=gmdate('Y-m-d');
+    session_write_close();
+} catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
+try{if(!consumeQuery($user))fail(429,'Daily query limit reached. Try tomorrow.','Límite diario de consultas alcanzado. Prueba mañana.');}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 if ($mode==='links') {
     if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
     require_once __DIR__.'/domain-report.php';
@@ -108,6 +116,7 @@ if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta bud
 function saveLedger(string $path,float $amount): bool{
     $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false && rename($tmp,$path);
 }
+reserveCurrentUser($reserve);
 if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
 $ch=curl_init('https://api.dataforseo.com/v3/'.$apiPath.$endpoint.'/live');
 curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>trim($creds),CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
@@ -115,7 +124,9 @@ $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
 $data=is_string($body)?json_decode($body,true):null;
 if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget reservation was retained.','Proveedor no disponible. Se mantuvo una reserva de presupuesto.');
 $cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
-if(!saveLedger($ledger,$spent+settledBetaCharge($reserve,$cost,($data['status_code']??null)===20000&&($data['tasks'][0]['status_code']??null)===20000))) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
+$accounted=settledBetaCharge($reserve,$cost,($data['status_code']??null)===20000&&($data['tasks'][0]['status_code']??null)===20000);
+settleCurrentUser($reserve,$accounted);
+if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
 if(($data['status_code']??null)!==20000||($data['tasks'][0]['status_code']??null)!==20000) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').');
 $items=[];
 if ($source==='google_ads') {

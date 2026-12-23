@@ -1,6 +1,6 @@
 # SEO Discover Tool — v0.1
 
-Multilingual English, Spanish, German, French, Italian and Portuguese website and private SEO research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 90 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
+Multilingual English, Spanish, German, French, Italian and Portuguese website and account-based SEO research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 90 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
 
 ## Features
 - Keyword Explorer (DataForSEO Keyword Ideas, source filters, up to 100 results).
@@ -14,10 +14,10 @@ Multilingual English, Spanish, German, French, Italian and Portuguese website an
 - No credit card / signup for browser tools. Live data is **private beta only**. No public free API allowance, subscriptions or user accounts yet.
 
 ## Local visual preview (no paid API)
-Run `python3 build.py` and then `python3 -m http.server 8080 --directory public`. Open http://localhost:8080. Static preview does not execute PHP; free browser tools work. The dashboard on the home is explicitly illustrative, not a live dataset.
+Run `python3 build.py` and then `python3 -m http.server 8080 --directory public`. Open http://localhost:8080. Static preview does not execute PHP; free browser tools work. The dashboard on the home is explicitly illustrative, not a live dataset. Live report charts use the bundled dependency-free Canvas renderer, with HTML fallbacks and hover/keyboard values.
 
 ## Ubuntu deployment
-Existing Apache document root: `/var/www/seodiscovertool`; keep the Git checkout outside the document root. Requires Python 3, rsync, OpenSSL, PHP 8.3 FPM with cURL, Apache rewrite and AllowOverride All.
+Existing Apache document root: `/var/www/seodiscovertool`; keep the Git checkout outside the document root. Requires Python 3, rsync, OpenSSL, PHP 8.3 FPM with cURL and PDO SQLite, Apache rewrite and AllowOverride All.
 
 ```sh
 cd /opt
@@ -27,18 +27,26 @@ sudo bash deploy.sh
 ```
 
 For updates: `cd /opt/seodiscovertool && git pull --ff-only && sudo bash deploy.sh`.
-The installer builds pages, backs up the existing webroot (no deletion) and copies public files. It preserves existing DataForSEO credentials and generates a random beta code once. If you already configured the credential file as root, the installer grants the PHP worker group read access. Do not share the beta code or API credentials.
+The installer validates PHP syntax and runs backend fixtures before building and copying pages. It backs up the existing webroot and preserves DataForSEO credentials and daily usage balances. The beta code is no longer accepted by the API.
 
-The API requires the beta code for each request. Keys live at /etc/seodiscovertool/dataforseo.credentials (login:password), beta code at /etc/seodiscovertool/beta.secret; both outside the document root. To rotate the beta code: `openssl rand -hex 24 > /etc/seodiscovertool/beta.secret` as root, then verify mode 640 root:www-data. Rotate previously disclosed DataForSEO password in its dashboard and replace credential file securely.
+### Account setup before deployment
+Install php8.3-sqlite3 (and php8.3-curl if needed). In Google Cloud Console, create an OAuth client of type Web application and configure the exact authorized redirect URI `https://seodiscovertool.com/account.php` and JavaScript origin `https://seodiscovertool.com`. During Google's testing stage, add your administrator Google account as a test user. Configure these files privately as root, with group www-data and mode 0640:
+- `/etc/seodiscovertool/admin.email`: administrator's Google email address.
+- `/etc/seodiscovertool/google.client-id`: OAuth client ID.
+- `/etc/seodiscovertool/google.client-secret`: OAuth client secret.
 
-The app serializes paid reports and reserves at least $0.05 per call, with a default $0.50 daily budget (UTC). You can set a different total daily budget (0–50 USD) in /etc/seodiscovertool/beta.daily-budget, readable by www-data (root:www-data, mode 0640). Successful responses with a confirmed cost release the unused reservation; failed or uncertain responses retain it. Existing daily ledger balances are preserved. It is an application-side conservative limiter, **not an absolute provider billing guarantee**. Also configure provider-side spend limits when available and disable auto recharge. For caching, confirm licensing, then set /etc/seodiscovertool/cache.enabled to yes; off by default. Cache TTL is 24h, stored outside public root. Remove expired cache files periodically if enabled. Domain sections can be cached separately by country/language or globally for links. Local lead contact details are not retained. No database needed yet.
+The deployment stops before overwriting the website if any of these is missing. Google sign-in uses a server-side authorization-code exchange with state and PKCE. Admin access is assigned only to the configured verified Google identity, never to self-registered email/password users. Manual registrations verify their email via PHP mail (configure and test outgoing mail on the server). Google-authenticated and email-verified users await admin approval. Up to 50 free accounts can be activated in the launch cohort; the administrator can manage them in My Account. Live payments are not implemented. Do not expose or commit provider credentials, OAuth secrets or the account database.
+
+Accounts and usage totals are stored in SQLite at `/var/lib/seodiscovertool/accounts.sqlite`. The webroot never contains that database. Back up the state directory safely. Users can opt into marketing emails; no mailing automation is enabled. Free/Pro limits: 10/200 attempted tool queries per UTC day and $0.50/$10 provider allowance per calendar month UTC, including conservative reservations. Cache hits count toward query limits but not budget. Free users also share a $1 daily live-data cap. The owner is exempt from per-account usage limits but remains subject to the existing global budget. Pro assignment is manual for testing only.
+
+The app serializes paid reports and reserves at least $0.05 per call, with a default $0.50 global daily budget (UTC). The total daily budget (0–50 USD) is configured in `/etc/seodiscovertool/beta.daily-budget` (root:www-data, 0640). Confirmed successful responses release unused reservations; errors or uncertain responses retain them. This is a conservative application-side limiter, not a provider billing guarantee. Confirm licensing before turning on the optional shared 24-hour cache via `/etc/seodiscovertool/cache.enabled`. Local lead contact details are not retained.
 
 API documentation: https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/ and https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_overview/live/.
 Organic KD is separate from Ads competition. Null metrics are never converted to zero.
-Before public release, add account authentication, per-user quotas, bot protection, billing, monitoring, legal/privacy review and verified margins. No public paid requests can be made without the high-entropy beta code.
+Before public release, validate Google login, manual email delivery, all tools, bot protection, payment integration, monitoring, privacy/legal requirements and actual margins. Do not enable public promotion before testing.
 
 ## Validation
-Browser smoke tests can run against a static HTTP server. PHP end-to-end testing requires PHP 8.3 + cURL and the user's live DataForSEO account. Deployment runs PHP syntax checks and backend fixture tests before copying files. Do not make paid test calls without a configured beta code.
+Browser smoke tests can run against a static HTTP server. PHP end-to-end testing requires PHP 8.3 + cURL and the user's live DataForSEO account. Deployment runs PHP syntax checks and backend fixture tests before copying files. Live calls require an approved authenticated account and available budget.
 
 ## Countries and search languages
 
