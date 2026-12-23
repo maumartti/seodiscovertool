@@ -132,9 +132,17 @@ const domainNumber=n=>n==null||!Number.isFinite(Number(n))?'—':fmt(Math.round(
 function domainMetric(label,value,help=''){
  return '<div class="metric"'+(help?' title="'+esc(help)+'"':'')+'><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
 }
-function domainUrl(value){
+function domainUrl(value,label=value){
  if(!value)return '—';
- return '<span class="domain-url" title="'+esc(value)+'">'+esc(value)+'</span>';
+ try{
+  const u=new URL(value);
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid external URL');
+  return '<a class="domain-url" href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" title="'+esc(value)+'">'+esc(label)+'</a>';
+ }catch{return '<span class="domain-url" title="'+esc(value)+'">'+esc(label)+'</span>'}
+}
+function domainHomepage(domain){
+ if(!domain)return '—';
+ return domainUrl('https://'+domain,domain);
 }
 function reportTable(items,columns,id){
  if(!items?.length)return '<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
@@ -166,8 +174,8 @@ function domainReportView(report){
  const cols={
   keywords:[[t('Keyword','Palabra clave'),r=>esc(r.keyword??'—')],[labels.position,r=>domainNumber(r.position)],[t('Volume','Volumen'),r=>domainNumber(r.volume)],['KD',r=>domainNumber(r.kd)],[labels.traffic,r=>domainNumber(r.traffic)],[labels.url,r=>domainUrl(r.url)]],
   backlinks:[[labels.source,r=>domainUrl(r.url_from)],[labels.target,r=>domainUrl(r.url_to)],[labels.anchor,r=>esc(r.anchor||'—')],[labels.authority,r=>domainNumber(r.domain_from_rank)],[labels.follow,r=>r.dofollow==null?'—':r.dofollow?'<span class="pill green">Follow</span>':'<span class="pill">Nofollow</span>'],[labels.spam,r=>domainNumber(r.backlink_spam_score)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
-  referrers:[[labels.domain,r=>esc(r.domain??'—')],[labels.backlinks,r=>domainNumber(r.backlinks)],[labels.rank,r=>domainNumber(r.rank)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
-  competitors:[[labels.domain,r=>esc(r.domain??'—')],[labels.shared,r=>domainNumber(r.intersections)],[labels.organic,r=>domainNumber(r.keywords)],[labels.traffic,r=>domainNumber(r.traffic)]]
+  referrers:[[labels.domain,r=>domainHomepage(r.domain)],[labels.backlinks,r=>domainNumber(r.backlinks)],[labels.rank,r=>domainNumber(r.rank)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
+  competitors:[[labels.domain,r=>domainHomepage(r.domain)],[labels.shared,r=>domainNumber(r.intersections)],[labels.organic,r=>domainNumber(r.keywords)],[labels.traffic,r=>domainNumber(r.traffic)]]
  };
  const csvRows=[[t('Domain','Dominio'),report.domain],[t('Country','País'),report.country?.name??''],[labels.authority,b.rank],[labels.traffic,o.etv],[labels.organic,o.count],[labels.backlinks,b.backlinks],[labels.referring,b.referring_domains],[labels.spam,b.backlinks_spam_score]];
  const csvKeys={keywords:['keyword','position','volume','kd','traffic','url'],backlinks:['url_from','url_to','anchor','domain_from_rank','dofollow','backlink_spam_score','first_seen'],referrers:['domain','backlinks','rank','first_seen'],competitors:['domain','intersections','keywords','traffic']};
@@ -244,7 +252,7 @@ function leadsView(data){
  html+='<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(shown.length)+'</p><div class="tablewrap"><table class="domain-table lead-table"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+shown.map(r=>{
    const score=r.opportunity,analysis=r.domain?(locale==='en'?'':'/'+locale)+'/domain-overview/?domain='+encodeURIComponent(r.domain)+'&amp;country='+encodeURIComponent(data.countryCode)+'&amp;language='+encodeURIComponent(data.languageCode):'';
    let site='—';if(r.website){try{const u=new URL(r.website);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)site='<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(r.domain||u.hostname)+'</a>'}catch{}}
-   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+esc(r.phone||'—')+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+domainNumber(r.rank)+'</td><td>'+domainNumber(r.traffic)+'</td><td>'+(score==null?'—':'<span class="pill '+(score>=80?'green':score>=55?'amber':'')+'">'+fmt(score)+'/100</span>')+'</td><td>'+(analysis?'<a class="button secondary small" href="'+analysis+'">'+t('Analyze domain','Analizar dominio')+'</a>':'—')+'</td></tr>';
+   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+esc(r.phone||'—')+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+domainNumber(r.rank)+'</td><td>'+domainNumber(r.traffic)+'</td><td>'+(score==null?'—':'<span class="pill '+(score>=80?'green':score>=55?'amber':'')+'">'+fmt(score)+'/100</span>')+'</td><td>'+(analysis?'<a class="button secondary small" href="'+analysis+'" target="_blank" rel="noopener noreferrer">'+t('Analyze domain','Analizar dominio')+'</a>':'—')+'</td></tr>';
  }).join('')+'</tbody></table></div>';
  if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
  html+='<p class="subtle">'+t('Priority score: no phone = 0; website not listed with a phone = 100; weak authority (≤20) and traffic (<100) = 80; one weak metric = 55; otherwise = 20. Missing SEO data is not scored. Verify listings before contacting businesses.','Puntaje: sin teléfono = 0; web no indicada con teléfono = 100; autoridad (≤20) y tráfico (<100) bajos = 80; un indicador bajo = 55; resto = 20. No se puntúa si faltan métricas SEO. Verifica las fichas antes de contactar negocios.')+'</p>';

@@ -4,7 +4,7 @@ const source=fs.readFileSync('src/app.js','utf8');
 function context(mode){
  const node={querySelectorAll:()=>[],addEventListener:()=>{}};
  const document={documentElement:{lang:'en'},getElementById:id=>id==='result-content'?node:null,querySelector:s=>s==='[data-tool]'?{dataset:{tool:mode}}:null};
- const ctx=vm.createContext({document,location:{search:''},console});
+ const ctx=vm.createContext({document,location:{search:''},console,URL});
  vm.runInContext(source.replace("if(mode==='domain'){\n const params=new URLSearchParams(location.search);","if(false){\n const params=new URLSearchParams(location.search);"),ctx);
  vm.runInContext('show=(html,text,file)=>{globalThis.rendered=html;globalThis.exportText=text;globalThis.exportName=file};',ctx);
  return ctx;
@@ -15,6 +15,10 @@ domain.report={domain:'example.com',country,languageName:'English',cost:.1132,se
 vm.runInContext('domainReportView(report)',domain);
 assert.match(domain.rendered,/Organic position distribution/);assert.match(domain.rendered,/Top backlinks/);assert.match(domain.rendered,/This section is unavailable/);assert.match(domain.rendered,/&lt;script&gt;/);assert.doesNotMatch(domain.rendered,/<script>/);
 assert.equal(domain.exportName,'domain-report.csv');
+assert.match(domain.rendered,/href="https:\/\/other.example\/" target="_blank" rel="noopener noreferrer"/);
+assert.match(domain.rendered,/href="https:\/\/example.com\/" target="_blank" rel="noopener noreferrer"/);
+assert.doesNotMatch(vm.runInContext("domainUrl('javascript:alert(1)')",domain),/<a /);
+assert.doesNotMatch(vm.runInContext("domainUrl('https://user:pass@example.com')",domain),/<a /);
 for(const mode of ['volume','difficulty']){
  const c=context(mode);c.data={country,cost:.0132};c.items=[{keyword:'example keyword',volume:500,kd:15,history:[{year:2026,month:1,search_volume:300},{year:2026,month:2,search_volume:500}]}];
  vm.runInContext('rows=items;keywordFocusView(data)',c);
