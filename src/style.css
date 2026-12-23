@@ -60,3 +60,7 @@
 @media(max-width:600px){.volume-chart{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:12px}.volume-track{height:80px}.difficulty-bands{gap:6px}.difficulty-band{padding:8px}}
 .lead-address{display:block;max-width:240px;white-space:normal;font-weight:400;color:var(--muted);font-size:11px}
 .lead-table td:first-child{min-width:180px}.lead-table .button{font-size:11px;min-height:30px;padding:5px 8px}
+.report-actions{display:flex;justify-content:flex-end;margin-top:14px}
+.link-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 10px}
+.report-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
+.report-pagination .button:disabled{opacity:.45;cursor:not-allowed}

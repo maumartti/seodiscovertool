@@ -15,7 +15,7 @@ function normalizeDomain(mixed $value): ?string {
 function domainFields(array $item,array $keys): array {
     $out=[];foreach($keys as $key) $out[$key]=$item[$key]??null;return $out;
 }
-function domainSection(string $key,array $result): array {
+function domainSection(string $key,array $result,?int $limit=null): array {
     $items=is_array($result['items']??null)?$result['items']:[];
     if($key==='overview') {
         $metrics=$items[0]['metrics']??[];
@@ -28,7 +28,7 @@ function domainSection(string $key,array $result): array {
         return $out;
     }
     $rows=[];
-    foreach(array_slice($items,0,$key==='competitors'?10:20) as $item) {
+    foreach(array_slice($items,0,$limit??($key==='competitors'?10:20)) as $item) {
         if(!is_array($item)) continue;
         if($key==='keywords') {
             $kw=$item['keyword_data']??[];$serp=$item['ranked_serp_element']['serp_item']??[];
@@ -43,7 +43,7 @@ function domainSection(string $key,array $result): array {
     }
     return ['total'=>$result['total_count']??null,'items'=>$rows];
 }
-function domainReport(array $in,int $country,string $language,string $creds): never {
+function domainReport(array $in,?int $country,?string $language,string $creds): never {
     $domain=normalizeDomain($in['domain']??null);
     if($domain===null) fail(400,'Enter a valid domain or website URL.','Ingresa un dominio o URL válida.');
     $dir='/var/lib/seodiscovertool';
@@ -55,10 +55,19 @@ function domainReport(array $in,int $country,string $language,string $creds): ne
         'overview'=>['dataforseo_labs/google/domain_rank_overview',$market],
         'summary'=>['backlinks/summary',$links],
         'keywords'=>['dataforseo_labs/google/ranked_keywords',$market+['item_types'=>['organic'],'limit'=>20,'order_by'=>['ranked_serp_element.serp_item.rank_group,asc']]],
-        'backlinks'=>['backlinks/backlinks',$links+['limit'=>20,'order_by'=>['rank,desc']]],
-        'referrers'=>['backlinks/referring_domains',$links+['limit'=>20,'order_by'=>['backlinks,desc']]],
+        'backlinks'=>['backlinks/backlinks',$links+['limit'=>5,'order_by'=>['rank,desc']]],
+        'referrers'=>['backlinks/referring_domains',$links+['limit'=>5,'order_by'=>['backlinks,desc']]],
         'competitors'=>['dataforseo_labs/google/competitors_domain',$market+['limit'=>10]],
     ];
+    if(($in['mode']??null)==='links') {
+        $list=$in['list_type']??'backlinks';
+        $offset=$in['offset']??0;
+        if(!in_array($list,['backlinks','referrers'],true)||!is_int($offset)||$offset<0||$offset%50!==0||$offset>2147483600) fail(400,'Invalid filters.','Filtros inválidos.');
+        $job=$jobs[$list];
+        $job[1]['limit']=50;
+        $job[1]['offset']=$offset;
+        $jobs=$offset===0?['summary'=>$jobs['summary'],$list=>$job]:[$list=>$job];
+    }
     // Share the same daily ledger and lock with the keyword tools.
     $lock=@fopen($dir.'/budget.lock','c');
     if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
@@ -102,7 +111,7 @@ function domainReport(array $in,int $country,string $language,string $creds): ne
             }
             $result=$data['tasks'][0]['result'][0]??[];
             if(!is_array($result)) $result=[];
-            $sections[$key]=domainSection($key,$result);
+            $sections[$key]=domainSection($key,$result,$pending[$key][1]['limit']??null);
             if($cacheEnabled&&$result) {
                 $path=$pending[$key][2];$tmp=$path.'.tmp';
                 if(@file_put_contents($tmp,json_encode(['section'=>$sections[$key]],JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX)!==false) @rename($tmp,$path);
@@ -112,5 +121,5 @@ function domainReport(array $in,int $country,string $language,string $creds): ne
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
     }
     if(!$sections) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)(reset($errors)?:0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)(reset($errors)?:0).').');
-    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending]);
+    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?50:null]);
 }

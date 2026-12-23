@@ -12,6 +12,10 @@ $overview=domainSection('overview',['items'=>[['metrics'=>['organic'=>['etv'=>12
 check($overview['organic']['etv']===123.4&&$overview['organic']['pos_1']===2&&$overview['paid']['etv']===null,'overview mapping and missing data');
 $keywords=domainSection('keywords',['items'=>[['keyword_data'=>['keyword'=>'test','keyword_info'=>['search_volume'=>100]],'ranked_serp_element'=>['serp_item'=>['rank_group'=>2]]]]]);
 check($keywords['items'][0]['keyword']==='test'&&$keywords['items'][0]['position']===2,'keyword mapping');
+$fixture=['total_count'=>125,'items'=>array_fill(0,60,['url_from'=>'https://example.net','dofollow'=>true])];
+check(count(domainSection('backlinks',$fixture,5)['items'])===5,'backlink preview size');
+$full=domainSection('backlinks',$fixture,50);
+check(count($full['items'])===50&&$full['total']===125,'backlink page size and total');
 $summary=domainSection('summary',['rank'=>22,'info'=>['target_spam_score'=>7]]);
 check($summary['rank']===22&&$summary['target_spam_score']===7&&$summary['backlinks']===null,'summary mapping');
 check(localOpportunity(['phone'=>null,'website'=>null,'rank'=>null,'traffic'=>null])===0,'no phone');

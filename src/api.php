@@ -25,7 +25,12 @@ if ($secret === false || strlen(trim($secret)) < 24 || $creds === false || !str_
 $access = $in['access'] ?? null;
 if (!is_string($access) || strlen($access)>256 || !hash_equals(trim($secret), $access)) fail(403,'Invalid private beta access code.','Código de acceso beta incorrecto.');
 $mode = $in['mode'] ?? '';
-if (!in_array($mode,['ideas','volume','difficulty','domain','leads'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
+if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
+if ($mode==='links') {
+    if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
+    require_once __DIR__.'/domain-report.php';
+    domainReport($in,null,null,trim($creds));
+}
 $country = $in['country'] ?? null; $language = $in['language'] ?? null;
 $locations=json_decode((string)@file_get_contents(__DIR__.'/assets/locations.json'),true);
 if (!is_array($locations) || count($locations)<20) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
