@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/budget.php';
 // Only this endpoint makes paid requests. Configuration and logs are outside the webroot.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -96,9 +97,9 @@ if(is_file($ledger)){
 }
 $estimate=$source==='google_ads'?0.09:0.012+0.00012*$limit;
 // 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
-// Conservative fixed limit of 10 non-cached requests per UTC day.
+// Reserve before each request; settle against the confirmed cost on success.
 $reserve=$source==='google_ads'?max(0.10,$estimate):max(0.05,$estimate);
-if($spent+$reserve>0.5000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
 function saveLedger(string $path,float $amount): bool{
     $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false && rename($tmp,$path);
 }
@@ -109,7 +110,7 @@ $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
 $data=is_string($body)?json_decode($body,true):null;
 if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget reservation was retained.','Proveedor no disponible. Se mantuvo una reserva de presupuesto.');
 $cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
-if($cost!==null && !saveLedger($ledger,$spent+max($reserve,$cost))) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
+if(!saveLedger($ledger,$spent+settledBetaCharge($reserve,$cost,($data['status_code']??null)===20000&&($data['tasks'][0]['status_code']??null)===20000))) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
 if(($data['status_code']??null)!==20000||($data['tasks'][0]['status_code']??null)!==20000) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)($data['tasks'][0]['status_code']??$data['status_code']??0).').');
 $items=[];
 if ($source==='google_ads') {

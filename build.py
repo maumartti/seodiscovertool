@@ -136,7 +136,7 @@ DOCS={
 def build():
  OUT.mkdir(exist_ok=True); (OUT/'assets').mkdir(exist_ok=True)
  for f in ['style.css','app.js','favicon.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
- for f in ['api.php','domain-report.php','local-leads.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
+ for f in ['api.php','budget.php','domain-report.php','local-leads.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
  (OUT/'assets'/'locations.json').write_text(json.dumps(LOCATIONS,ensure_ascii=False),encoding='utf-8')
  paths=[]
  for l in LANGUAGES:

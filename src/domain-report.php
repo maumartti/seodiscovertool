@@ -78,7 +78,7 @@ function domainReport(array $in,int $country,string $language,string $creds): ne
             $spent=(float)$existing['reserved'];
         }
         $reserve=0.05*count($pending);
-        if($spent+$reserve>0.5000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+        if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
         if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
         // Parallel provider requests keep the complete report responsive.
         $multi=curl_multi_init();$handles=[];
@@ -95,8 +95,8 @@ function domainReport(array $in,int $country,string $language,string $creds): ne
             $data=is_string($body)?json_decode($body,true):null;
             $known=is_array($data)&&is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
             if($known===null) $unknownCost=true;else $cost+=$known;
-            $accounted+=max(0.05,$known??0.0);
             $code=(int)($data['tasks'][0]['status_code']??$data['status_code']??0);
+            $accounted+=settledBetaCharge(0.05,$known,$http===200&&($data['status_code']??null)===20000&&$code===20000);
             if($http!==200||($data['status_code']??null)!==20000||$code!==20000){
                 $errors[$key]=$code;continue;
             }

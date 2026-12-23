@@ -32,11 +32,11 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
         $spent=(float)$existing['reserved'];
     }
     // Reserve three calls before contacting any provider.
-    if($spent+0.15>0.5000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
+    if($spent+0.15>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
     if(!saveLedger($ledger,$spent+0.15)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
     $market=['location_code'=>$country,'language_code'=>$language];
     $map=localProvider('serp/google/maps/live/advanced',$market+['keyword'=>$term.' '.$city,'depth'=>100],$creds);
-    $accounted=max(0.05,$map['cost']??0.0);$cost=$map['cost']??0.0;$unknown=$map['cost']===null;
+    $accounted=settledBetaCharge(0.05,$map['cost'],$map['ok']);$cost=$map['cost']??0.0;$unknown=$map['cost']===null;
     if(!$map['ok']){
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
         fail(502,'DataForSEO returned an error. Check the API dashboard (status '.$map['code'].').','DataForSEO devolvió un error. Revisa el panel (estado '.$map['code'].').');
@@ -61,10 +61,10 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
     if($targets){
         $domains=array_keys($targets);
         $rank=localProvider('backlinks/bulk_ranks/live',['targets'=>$domains,'rank_scale'=>'one_hundred'],$creds);
-        $accounted+=max(0.05,$rank['cost']??0.0);$cost+=$rank['cost']??0.0;$unknown=$unknown||$rank['cost']===null;
+        $accounted+=settledBetaCharge(0.05,$rank['cost'],$rank['ok']);$cost+=$rank['cost']??0.0;$unknown=$unknown||$rank['cost']===null;
         if(!$rank['ok'])$errors['rank']=$rank['code'];else foreach($rank['items'] as $r){if(is_array($r)&&isset($r['target']))$ranks[$r['target']]=$r['rank']??null;}
         $search=localProvider('dataforseo_labs/google/bulk_traffic_estimation/live',$market+['targets'=>$domains,'item_types'=>['organic']],$creds);
-        $accounted+=max(0.05,$search['cost']??0.0);$cost+=$search['cost']??0.0;$unknown=$unknown||$search['cost']===null;
+        $accounted+=settledBetaCharge(0.05,$search['cost'],$search['ok']);$cost+=$search['cost']??0.0;$unknown=$unknown||$search['cost']===null;
         if(!$search['ok'])$errors['traffic']=$search['code'];else foreach($search['items'] as $r){if(is_array($r)&&isset($r['target']))$traffic[$r['target']]=$r['metrics']['organic']??[];}
     }
     if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
