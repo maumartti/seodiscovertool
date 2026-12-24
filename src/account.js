@@ -68,7 +68,7 @@
    form.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;busy=true;
     const feedback=dialog.querySelector('#auth-feedback'),submit=form.querySelector('[type=submit]'),fields=form.elements;
-    submit.disabled=true;feedback.textContent='';feedback.className='';
+    seoButtonLoading(submit,true);feedback.textContent='';feedback.className='';
     try{
      const values=Object.fromEntries(new FormData(form));values.marketing=fields.marketing?.checked??false;
      const data=await call(modeRegister?'register':'login',values);
@@ -78,7 +78,7 @@
      form.reset();
      dialog.innerHTML='<button type="button" class="upgrade-close" aria-label="'+e(tr('Close','Cerrar'))+'">×</button><div class="auth-heading"><span class="auth-brand">'+authIcon('brand')+'</span><h2 id="auth-title">'+e(tr('My account','Mi cuenta'))+'</h2></div><p class="notice">'+e(message)+'</p><a class="button auth-submit" href="'+e(accountLink)+'">'+e(tr('My account','Mi cuenta'))+' →</a>';
      dialog.querySelector('.upgrade-close').addEventListener('click',()=>dialog.close());
-    }catch(err){feedback.textContent=err.message;feedback.className='notice error';if(err.code==='account_exists'){const b=document.createElement('button');b.type='button';b.className='button small secondary';b.textContent=tr('Sign in','Iniciar sesión')+' →';b.addEventListener('click',()=>{modeRegister=false;draw()});feedback.append(' ',b)}}finally{busy=false;submit.disabled=false}
+    }catch(err){feedback.textContent=err.message;feedback.className='notice error';if(err.code==='account_exists'){const b=document.createElement('button');b.type='button';b.className='button small secondary';b.textContent=tr('Sign in','Iniciar sesión')+' →';b.addEventListener('click',()=>{modeRegister=false;draw()});feedback.append(' ',b)}}finally{busy=false;seoButtonLoading(submit,false)}
    });
   };
   draw();if(!dialog.isConnected)document.body.append(dialog);
@@ -118,7 +118,7 @@
    const {users}=await call('users');
    const button=(label,row,op)=>'<button type="button" class="button secondary small" data-user="'+row.id+'" data-operation="'+op+'">'+escape(label)+'</button>';
    panel.innerHTML='<div class="resulthead"><h2>'+escape(tr('Manage users','Gestionar usuarios'))+'</h2><span class="pill">'+users.length+' '+escape(tr('Accounts','Cuentas'))+'</span></div><p class="subtle">'+escape(tr('Verified users get automatic Free access while launch spots are available. Pro access is assigned manually; billing is not enabled.','Los usuarios verificados reciben acceso Free automáticamente mientras haya lugares disponibles. Pro se asigna manualmente; los cobros no están habilitados.'))+'</p><div class="tablewrap"><table><thead><tr><th>'+escape(tr('Full name','Nombre completo'))+'</th><th>Email</th><th>'+escape(tr('Status','Estado'))+'</th><th>'+escape(tr('Marketing consent','Consentimiento de marketing'))+'</th><th>'+escape(tr('Actions','Acciones'))+'</th></tr></thead><tbody>'+users.map(r=>'<tr><td>'+escape(r.name)+'</td><td>'+escape(r.email)+'</td><td>'+escape(roleText(r.role))+(r.verified?' ✓':'')+(r.pro_requested?'<br><span class="pill amber">'+escape(tr('Pro requested','Solicitó Pro'))+'</span>':'')+'</td><td>'+(r.marketing?'✓':'—')+'</td><td>'+(r.role==='admin'?'—':(r.verified&&!r.approved?button(tr('Approve','Aprobar'),r,'approve'):'')+(r.verified&&r.approved?button(r.plan==='pro'?tr('Set Free','Asignar Free'):tr('Set Pro','Asignar Pro'),r,r.plan==='pro'?'free':'pro'):'')+button(r.blocked?tr('Unblock','Desbloquear'):tr('Block','Bloquear'),r,r.blocked?'unblock':'block'))+'</td></tr>').join('')+'</tbody></table></div>';
-   panel.querySelectorAll('[data-operation]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;try{await call('manage',{id:Number(b.dataset.user),operation:b.dataset.operation});await adminPanel()}catch(e){status(e.message,true);b.disabled=false}}));
+   panel.querySelectorAll('[data-operation]').forEach(b=>b.addEventListener('click',async()=>{seoButtonLoading(b,true);try{await call('manage',{id:Number(b.dataset.user),operation:b.dataset.operation});await adminPanel()}catch(e){status(e.message,true)}finally{seoButtonLoading(b,false)}}));
   }catch(e){panel.textContent=e.message}
  }
  function render(user,google=true,guest=null){
@@ -133,10 +133,10 @@
    (['free','pending'].includes(user.role)?'<div class="account-upgrade"><div><strong>SEO Discover Pro</strong><p class="subtle">$14 / '+escape(tr('month','mes'))+' · '+escape(tr('Expanded daily research allowance','Cupo diario de investigación ampliado'))+'</p><p class="subtle">'+escape(tr('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'))+'</p><a class="plan-limit-link" href="'+escape((lang==='en'?'':'/'+lang)+'/terms/')+'">'+escape(tr('View usage limits','Ver límites de uso'))+'</a></div><button type="button" class="button small" id="request-pro" '+(user.pro_requested?'disabled':'')+'>'+escape(user.pro_requested?tr('Pro requested','Solicitó Pro'):tr('Request Pro access','Solicitar acceso Pro'))+'</button><p class="subtle">'+escape(tr('Early access · No payment will be collected yet.','Acceso anticipado · Aún no se realizará ningún cobro.'))+'</p></div>':'')+
    '<label class="checkline" style="margin-top:18px"><input id="marketing-setting" type="checkbox" '+(user.marketing?'checked':'')+'>'+escape(tr('Send me product news and offers (optional).','Enviarme novedades y ofertas (opcional).'))+'</label>'+
    '<div class="account-actions">'+(active?'<a class="button" href="'+escape(returnPath()===base?(lang==='en'?'/':'/'+lang+'/')+'#tools':returnPath())+'">'+escape(tr('Explore tools','Explorar herramientas'))+'</a>':'')+(!user.verified?'<button class="button secondary small" id="resend-verify">'+escape(tr('Resend verification email','Reenviar correo de verificación'))+'</button>':'')+'<button class="button secondary" id="logout">'+escape(tr('Sign out','Cerrar sesión'))+'</button></div>';
-  $('request-pro')?.addEventListener('click',async e=>{e.target.disabled=true;try{await call('request_pro',{});render({...user,pro_requested:true});status(tr('Pro interest recorded. We will contact you when checkout is available.','Registramos tu interés en Pro. Te contactaremos cuando el pago esté disponible.'))}catch(err){status(err.message,true);e.target.disabled=false}});
-  $('logout').addEventListener('click',async()=>{try{await call('logout',{});location.href=base}catch(e){status(e.message,true)}});
+  $('request-pro')?.addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{await call('request_pro',{});render({...user,pro_requested:true});status(tr('Pro interest recorded. We will contact you when checkout is available.','Registramos tu interés en Pro. Te contactaremos cuando el pago esté disponible.'))}catch(err){status(err.message,true)}finally{seoButtonLoading(btn,false)}});
+  $('logout').addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{await call('logout',{});location.href=base}catch(e){status(e.message,true)}finally{seoButtonLoading(btn,false)}});
   $('marketing-setting').addEventListener('change',async e=>{try{await call('marketing',{marketing:e.target.checked});status(tr('Preference saved.','Preferencia guardada.'))}catch(err){e.target.checked=!e.target.checked;status(err.message,true)}});
-  $('resend-verify')?.addEventListener('click',async e=>{e.target.disabled=true;try{const data=await call('resend',{});status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent)}catch(err){status(err.message,true)}finally{e.target.disabled=false}});
+  $('resend-verify')?.addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{const data=await call('resend',{});status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent)}catch(err){status(err.message,true)}finally{seoButtonLoading(btn,false)}});
   if(user.role==='admin')adminPanel();
  }
  async function refresh(){try{const data=await call('status');googleAvailable=data.google;if(authDialog?.open){const social=authDialog.querySelector('.auth-social');if(social)social.hidden=!googleAvailable;}render(data.user,data.google,data.guest);if(page)status(messages[params.get('notice')]||'',false,params.get('notice'))}catch(err){if(page){$('account-guest').hidden=false;$('google-signin').hidden=true;status(err.message,true)}}}
@@ -146,9 +146,9 @@
   if(params.get('register')==='1'||wantsPro)tab(true);
   $('login-tab').addEventListener('click',()=>tab(false));$('register-tab').addEventListener('click',()=>tab(true));
   for(const action of ['login','register'])$(action+'-form').addEventListener('submit',async e=>{
-   e.preventDefault();const form=e.target,values=Object.fromEntries(new FormData(form));values.marketing=form.elements.marketing?.checked??false;const btn=form.querySelector('button[type=submit]');btn.disabled=true;
+   e.preventDefault();const form=e.target,values=Object.fromEntries(new FormData(form));values.marketing=form.elements.marketing?.checked??false;const btn=form.querySelector('button[type=submit]');if(btn.disabled)return;seoButtonLoading(btn,true);
    try{const data=await call(action,values);render(data.user);if(action==='register')status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent);else if(['admin','free','pro'].includes(data.user.role)&&!wantsPro&&returnPath()!==base)location.href=returnPath();else status('')}
-   catch(err){status(err.message,true,err.code)}finally{btn.disabled=false}
+   catch(err){status(err.message,true,err.code)}finally{seoButtonLoading(btn,false)}
   });
  }
  refresh();

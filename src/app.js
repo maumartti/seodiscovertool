@@ -37,7 +37,7 @@ if(countrySelect&&languageSelect){
   const source=selectedLanguageSource(), ads=source==='google_ads', unavailable=source==='', note=$('language-note'), kd=$('maxkd');
   if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(['domain','leads'].includes(mode)?domainUnavailable():mode==='difficulty'?difficultyUnavailable():adsWarning()):'';if(ads&&mode==='difficulty'){const a=document.createElement('a');a.className='button small secondary';a.href=volumeHref();a.textContent=t('Open Keyword Volume Checker','Abrir comprobador de volumen')+' →';note.append(' ',a)}}
   if(kd){if(ads)kd.value='100';kd.disabled=ads;}
-  const submit=$('submit-tool');if(submit)submit.disabled=unavailable||(ads&&['difficulty','domain','leads'].includes(mode));
+  const submit=$('submit-tool');if(submit)submit.disabled=submit.hasAttribute('data-loading')||unavailable||(ads&&['difficulty','domain','leads'].includes(mode));
  }
  function updateSearchLanguages(){
   let labs={},ads={};try{labs=JSON.parse(countrySelect.selectedOptions[0]?.dataset.languages||'{}');ads=JSON.parse(countrySelect.selectedOptions[0]?.dataset.adsLanguages||'{}')}catch{}
@@ -297,8 +297,8 @@ function linksReportView(report){
  (isFreePlan(report)?'':'<div class="report-pagination"><button type="button" class="button secondary small" data-link-offset="'+Math.max(0,offset-linkPageSize)+'" '+(offset===0?'disabled':'')+'>'+esc(t('Previous page','Página anterior'))+'</button><span class="subtle">'+esc(t('Page','Página'))+' '+fmt(offset/linkPageSize+1)+'</span><button type="button" class="button secondary small" data-link-offset="'+(offset+linkPageSize)+'" '+(!next?'disabled':'')+'>'+esc(t('Next page','Página siguiente'))+' →</button></div>')+'</section>'+
  '<p class="subtle">'+esc(t('Results depend on the provider index. Download exports this page only.','Los resultados dependen del índice del proveedor. La descarga exporta únicamente esta página.'))+'</p>';
  show(html,rows.length?csv:'',key+'-page-'+(offset/linkPageSize+1)+'.csv');bindReportSorting();
- $('result-content').querySelectorAll('[data-link-offset]').forEach(button=>button.addEventListener('click',()=>requestLinksPage(report.domain,key,Number(button.dataset.linkOffset))));
- $('result-content').querySelectorAll('[data-link-list]').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.linkList!==key)requestLinksPage(report.domain,button.dataset.linkList,0)}));
+ $('result-content').querySelectorAll('[data-link-offset]').forEach(button=>button.addEventListener('click',()=>requestLinksPage(report.domain,key,Number(button.dataset.linkOffset),button)));
+ $('result-content').querySelectorAll('[data-link-list]').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.linkList!==key)requestLinksPage(report.domain,button.dataset.linkList,0,button)}));
 }
 function parseReportDomain(raw){
  try{const target=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(target.username||target.password||target.port||!target.hostname.includes('.'))throw Error();return target.hostname}catch{throw Error(t('Enter a valid domain or website URL.','Ingresa un dominio o URL válida.'))}
@@ -311,12 +311,12 @@ async function fetchLinksReport(domain,list,offset){
  activeLinksReport=data;$('domain').value=data.domain;$('list-type').value=list;linksReportView(data);
  status(Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
 }
-async function requestLinksPage(domain,list,offset){
+async function requestLinksPage(domain,list,offset,clicked=null){
  const button=$('submit-tool');if(button.disabled)return;
- button.disabled=true;status(t('Retrieving link data…','Consultando datos de enlaces…'));
  const controls=Array.from($('result-content').querySelectorAll('[data-link-offset],[data-link-list]')).filter(b=>!b.disabled);
+ button.disabled=true;seoButtonLoading(clicked||button,true);status(t('Retrieving link data…','Consultando datos de enlaces…'));
  controls.forEach(b=>b.disabled=true);
- try{await fetchLinksReport(domain,list,offset)}catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{button.disabled=false;controls.forEach(b=>b.disabled=false)}
+ try{await fetchLinksReport(domain,list,offset)}catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{seoButtonLoading(clicked||button,false);button.disabled=false;controls.forEach(b=>b.disabled=false)}
 }
 
 let historySelection='',difficultyFilter='all';
@@ -398,7 +398,7 @@ if(mode==='domain'){
  }
 }
 async function submit(e){
- e.preventDefault();status('');const button=$('submit-tool');button.disabled=true;
+ e.preventDefault();const button=$('submit-tool');if(!button||button.disabled)return;status('');seoButtonLoading(button,true);
  try{
   if(mode==='links'){
    const target=parseReportDomain(val('domain')),list=val('list-type');
@@ -455,7 +455,7 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
- }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{button.disabled=['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads'))}
+ }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{seoButtonLoading(button,false,['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads')))}
 }
 $('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(globalThis.SEOAccount?.role,Number(val('limit')));if(reason){$('limit').value=String(cap);status('',false,researchCta(reason,globalThis.SEOAccount?.role||'guest'));openUpgrade(reason)}});
 form?.addEventListener('submit',submit);
