@@ -100,7 +100,7 @@ for(const mode of ['volume','difficulty']){
 }
 const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',address:'1 Test St',maps_place_id:'ChIJ-test_123',phone:'+12025550123',website:'https://example.com',contact_token:'signed',socials:{Instagram:'https://instagram.com/test'},emails:['info@dental.example']},{name:'No site',opportunity:100}]};
 vm.runInContext('leadsView(data)',leads);
-assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/<th>WhatsApp<\/th>/);assert.doesNotMatch(leads.rendered,/Rating \/ reviews/);assert.match(leads.rendered,/class="lead-map-link" href="https:\/\/www.google.com\/maps\/search\/\?api=1&amp;query=Dentist/);assert.match(leads.rendered,/query_place_id=ChIJ-test_123/);assert.match(leads.rendered,/Open in Maps <span class="lead-map-icon"/);assert.match(leads.rendered,/<span class="whatsapp-icon" aria-hidden="true"><\/span>Try WhatsApp/);assert.match(leads.rendered,/class="social-chip social-ig"[^>]+aria-label="Instagram"/);assert.match(leads.rendered,/https:\/\/wa.me\/12025550123/);assert.match(leads.rendered,/tel:\+12025550123/);assert.match(leads.rendered,/info@dental.example/);assert.match(leads.rendered,/instagram.com\/test/);assert.doesNotMatch(leads.rendered,/Estimated organic visits|Opportunity score/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
+assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/<th>WhatsApp<\/th>/);assert.doesNotMatch(leads.rendered,/Rating \/ reviews/);assert.match(leads.rendered,/class="lead-map-link" href="https:\/\/www.google.com\/maps\/search\/\?api=1&amp;query=Dentist/);assert.match(leads.rendered,/query_place_id=ChIJ-test_123/);assert.match(leads.rendered,/Open in Maps <span class="lead-map-icon"/);assert.match(leads.rendered,/<span class="whatsapp-icon" aria-hidden="true"><\/span>Try WhatsApp/);assert.match(leads.rendered,/class="social-chip social-ig"[^>]+aria-label="Instagram"/);assert.match(leads.rendered,/https:\/\/wa.me\/12025550123/);assert.match(leads.rendered,/tel:\+12025550123/);assert.match(leads.rendered,/info@dental.example/);assert.match(leads.rendered,/instagram.com\/test/);assert.doesNotMatch(leads.rendered,/Estimated organic visits|Opportunity score/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportName,'local-businesses.csv');assert.match(leads.exportText,/info@dental.example/);assert.match(leads.exportText,/wa.me\/12025550123/);assert.match(leads.exportText,/query_place_id=ChIJ-test_123/);assert.match(leads.exportText,/instagram.com\/test/);assert.doesNotMatch(leads.exportText,/signed|0.043/);
 assert.match(vm.runInContext("leadWhatsApp({phone:'099 123 456'},{iso:'UY'})",leads),/wa.me\/59899123456/);
 assert.match(vm.runInContext("leadWhatsApp({phone:'998 123 4567'},{iso:'MX'})",leads),/wa.me\/529981234567/);
 assert.match(vm.runInContext("leadWhatsApp({phone:'0012025550123'},{iso:'UY'})",leads),/wa.me\/12025550123/);
@@ -110,7 +110,7 @@ for(const lang of ['en','es','de','fr','it','pt']){
  assert.match(vm.runInContext("leadWhatsApp({phone:'+12025550123'},{iso:'US'})",translated),/<\/span>Try WhatsApp<\/a>/);
 }
 leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
-vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
+vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.exportText,/lead-9/);assert.doesNotMatch(leads.exportText,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
 assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,2);
 assert.match(leads.rendered,/data-upgrade="pro_preview"/);
 leads.data.available_count=11;vm.runInContext('leadsView(data)',leads);
@@ -118,10 +118,13 @@ assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,1)
 leads.data.available_count=10;vm.runInContext('leadsView(data)',leads);
 assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 leads.data.available_count=50;leads.data.plan='pro';vm.runInContext('leadsView(data)',leads);
-assert.match(leads.rendered,/lead-49/);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+assert.match(leads.rendered,/lead-49/);assert.match(leads.exportText,/lead-49/);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 leads.data.plan='guest';vm.runInContext('leadsView(data)',leads);
 assert.match(leads.rendered,/View more with Pro/);assert.doesNotMatch(leads.rendered,/lead-10/);
-vm.runInContext("leadFilter='phone';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+vm.runInContext("leadFilter='phone';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);assert.equal(leads.exportText,'');
+leads.data.items=[{name:'  =1+1',phone:'+12025550123',website:'javascript:alert(1)',socials:{Instagram:'javascript:alert(1)'},emails:['sales@business.example']}];
+vm.runInContext('leadFilter="all";leadsView(data)',leads);
+assert.match(leads.exportText,/"'  =1\+1"/);assert.match(leads.exportText,/"'\+12025550123"/);assert.doesNotMatch(leads.exportText,/javascript:/);assert.match(leads.exportText,/sales@business.example/);
 
 vm.runInContext("openUpgrade=reason=>{globalThis.modalReason=reason}",links);
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{ok:false,plan:'free',error_code:'daily_limit',error:'Daily query limit reached.'})",links));

@@ -171,7 +171,7 @@ function status(msg,err=false,cta=null){
  }else{node.textContent=msg;node.className=err?'notice error':'subtle'}
 }
 function words(s){return s.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]}
-function csvCell(value){const s=String(value??'');return '"'+(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"'}
+function csvCell(value){const s=String(value??'');return '"'+(/^(?:\s*[=+\-@]|[\t\r\n])/.test(s)?"'"+s:s).replaceAll('"','""')+'"'}
 function trend(hist){if(!Array.isArray(hist)||!hist.length)return '—';const ordered=hist.slice().sort((a,b)=>a.year-b.year||a.month-b.month).slice(-12),max=Math.max(1,...ordered.map(x=>x.search_volume||0));return '<div class="trend" aria-label="'+t('Monthly search trend','Tendencia de búsquedas mensuales')+'">'+ordered.map(x=>'<i title="'+esc(x.year+'-'+String(x.month).padStart(2,'0')+': '+fmt(x.search_volume))+'" style="height:'+Math.max(3,Math.round((x.search_volume||0)/max*30))+'px"></i>').join('')+'</div>'}
 function countryFlag(iso){
  const code=String(iso||'').toUpperCase();
@@ -463,12 +463,32 @@ function leadWhatsApp(r,country){
  const note=esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'));
  return international?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+note+'">'+label+'</a>':'<span class="whatsapp-link whatsapp-unavailable" title="'+esc(t('International phone number unavailable','Número internacional no disponible'))+'">'+label+'</span>';
 }
-function leadMap(r,data){
+function leadMapUrl(r,data){
  const query=[r.name,r.address||r.city||data.city,data.country?.name].filter(Boolean).join(', ');
  if(!r.name||!query)return '';
  const params=new URLSearchParams({api:'1',query});
  if(typeof r.maps_place_id==='string'&&r.maps_place_id.length<500&&/^[a-zA-Z0-9_-]+$/.test(r.maps_place_id))params.set('query_place_id',r.maps_place_id);
- return '<a class="lead-map-link" href="https://www.google.com/maps/search/?'+esc(params.toString())+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('Open in Google Maps','Abrir en Google Maps'))+'">'+esc(t('Open in Maps','Abrir en mapa'))+' <span class="lead-map-icon" aria-hidden="true"></span></a>';
+ return 'https://www.google.com/maps/search/?'+params.toString();
+}
+function leadMap(r,data){
+ const url=leadMapUrl(r,data);
+ return url?'<a class="lead-map-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('Open in Google Maps','Abrir en Google Maps'))+'">'+esc(t('Open in Maps','Abrir en mapa'))+' <span class="lead-map-icon" aria-hidden="true"></span></a>':'';
+}
+function leadHttpUrl(raw){
+ try{const u=new URL(raw);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return u.href}catch{}
+ return '';
+}
+const leadNetworks=['Facebook','Instagram','TikTok','LinkedIn','X','YouTube','WhatsApp'];
+function leadPublicEmails(r){
+ return (Array.isArray(r.emails)?r.emails:[]).filter(e=>typeof e==='string'&&/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(e));
+}
+function leadCsv(data,shown){
+ const headers=[t('Business','Negocio'),t('Address','Dirección'),t('Business category','Rubro del negocio'),t('Country','País'),t('Phone','Teléfono'),t('WhatsApp (unverified)','WhatsApp (sin verificar)'),t('Website','Sitio web'),t('Email','Correo electrónico'),t('Open in Google Maps','Abrir en Google Maps'),...leadNetworks.slice(0,-1),t('Listed WhatsApp profile','Perfil de WhatsApp publicado')];
+ const records=shown.map(r=>{
+  const phone=leadPhoneParts(r.phone,data.country);
+  return [r.name,r.address||r.city||'',r.category,data.country?.name,phone.phone,phone.international?'https://wa.me/'+phone.international:'',leadHttpUrl(r.website),leadPublicEmails(r).join('; '),leadMapUrl(r,data),...leadNetworks.map(n=>leadHttpUrl(r.socials?.[n]))];
+ });
+ return [headers,...records].map(row=>row.map(csvCell).join(',')).join('\r\n');
 }
 function leadWebsite(url,label){
  try{const u=new URL(url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(label||u.hostname)+'</a>'}catch{}
@@ -487,7 +507,7 @@ function leadSocials(r){
  }).join(' ')||'—';
 }
 function leadEmails(r,i){
- const emails=(r.emails||[]).filter(e=>/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(e)).map(e=>'<a class="lead-email" href="mailto:'+esc(encodeURIComponent(e))+'">'+esc(e)+'</a>').join('');
+ const emails=leadPublicEmails(r).map(e=>'<a class="lead-email" href="mailto:'+esc(encodeURIComponent(e))+'">'+esc(e)+'</a>').join('');
  const btn='<button type="button" class="button secondary small" data-contact-index="'+i+'">'+esc(t('Find contacts','Buscar contactos'))+'</button>';
  if(r.contactsStatus==='loading')return (emails||'')+'<span class="lead-loading"><i></i>'+esc(t('Finding contacts…','Buscando contactos…'))+'</span>';
  if(r.contactsStatus==='unavailable')return (emails||'')+'<small class="subtle">'+esc(t('Website unavailable','Web no disponible'))+'</small>';
@@ -522,7 +542,7 @@ function leadsView(data){
    return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small>'+leadMap(r,data)+'</td><td>'+leadPhone(r,country)+'</td><td>'+leadWhatsApp(r,country)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+leadEmails(r,rows.indexOf(r))+'</td><td><div class="social-list">'+leadSocials(r)+'</div></td></tr>';
  }).join('')+'</tbody></table>'+(isFreePlan(data)&&leadFilter==='all'&&(rows.length>=10||Number(total)>rows.length)?previewUpsell(rows.length,total,cols.length,'leads'):'')+'</div>';
  if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
- show(html);
+ show(html,shown.length?leadCsv(data,shown):'','local-businesses.csv');
  $('lead-filter')?.addEventListener('change',e=>{leadFilter=e.target.value;leadsView(data)});
  if(typeof document.querySelectorAll==='function')document.querySelectorAll('[data-contact-index]').forEach(b=>{
   b.disabled=!!busy;
@@ -613,4 +633,4 @@ async function submit(e){
 $('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(globalThis.SEOAccount?.role,Number(val('limit')));if(reason){$('limit').value=String(cap);status('',false,researchCta(reason,globalThis.SEOAccount?.role||'guest'));openUpgrade(reason)}});
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});
-$('download')?.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([output],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+$('download')?.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob(filename.endsWith('.csv')?['\uFEFF',output]:[output],{type:filename.endsWith('.csv')?'text/csv;charset=utf-8':'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
