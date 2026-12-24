@@ -4,7 +4,7 @@ const source=fs.readFileSync('src/app.js','utf8');
 function context(mode){
  const node={querySelectorAll:()=>[],addEventListener:()=>{}};
  const document={documentElement:{lang:'en'},getElementById:id=>id==='result-content'?node:null,querySelector:s=>s==='[data-tool]'?{dataset:{tool:mode}}:null};
- const ctx=vm.createContext({document,location:{search:''},console,URL,URLSearchParams});
+ const ctx=vm.createContext({document,location:{search:''},console,URL,URLSearchParams,SEO_FLAGS:['us','uy']});
  vm.runInContext(source.replace("if(mode==='domain'){\n const params=new URLSearchParams(location.search);","if(false){\n const params=new URLSearchParams(location.search);"),ctx);
  vm.runInContext('show=(html,text,file)=>{globalThis.rendered=html;globalThis.exportText=text;globalThis.exportName=file};',ctx);
  return ctx;
@@ -15,6 +15,11 @@ domain.report={domain:'example.com',country,languageName:'English',cost:.1132,se
 vm.runInContext('domainReportView(report)',domain);
 assert.match(domain.rendered,/Organic position distribution/);assert.match(domain.rendered,/data-chart="bar"/);assert.match(domain.rendered,/Top backlinks/);assert.match(domain.rendered,/This section is unavailable/);assert.match(domain.rendered,/&lt;script&gt;/);assert.doesNotMatch(domain.rendered,/<script>/);
 assert.equal(domain.exportName,'domain-report.csv');
+assert.match(domain.rendered,/metric-score-authority/);assert.match(domain.rendered,/--gauge-progress:15%/);assert.match(domain.rendered,/\/assets\/flags\/us\.svg/);
+assert.match(vm.runInContext("countryMetric({name:'Uruguay',iso:'UY'})",domain),/\/assets\/flags\/uy\.svg/);
+assert.doesNotMatch(vm.runInContext("countryMetric({name:'Unknown',iso:'../bad'})",domain),/\/assets\/flags\//);
+assert.match(vm.runInContext("scoreMetric('Rank',null)",domain),/Rank: —/);
+
 assert.match(domain.rendered,/backlink-checker\/\?domain=example.com&amp;view=backlinks/);
 assert.match(domain.rendered,/backlink-checker\/\?domain=example.com&amp;view=referrers/);
 assert.match(domain.rendered,/View all backlinks/);
@@ -25,10 +30,18 @@ vm.runInContext('domainReportView(report)',domain);
 assert.match(domain.rendered,/preview-row-4/);assert.doesNotMatch(domain.rendered,/preview-row-5/);
 domain.report.plan='free';
 domain.report.sections.keywords={total:20,items:Array.from({length:20},(_,i)=>({keyword:'restricted-keyword-'+i,url:'https://example.com/'}))};
-domain.report.sections.competitors={total:10,items:Array.from({length:10},(_,i)=>({domain:'competitor-'+i+'.example'}))};
+domain.report.sections.competitors={total:10,items:Array.from({length:10},(_,i)=>({domain:'competitor-'+i+'.example',keywords:i*100,traffic:i*200,intersections:i*10}))};
 vm.runInContext('domainReportView(report)',domain);
 assert.match(domain.rendered,/View more with Pro/);assert.match(domain.rendered,/restricted-keyword-4/);assert.doesNotMatch(domain.rendered,/restricted-keyword-5/);
 assert.doesNotMatch(domain.exportText,/restricted-keyword-5/);assert.match(domain.rendered,/competitor-2/);assert.doesNotMatch(domain.rendered,/competitor-3/);
+assert.match(domain.rendered,/Competitive positioning map/);
+assert.equal((domain.rendered.match(/class="bubble-point(?: bubble-own)?"/g)||[]).length,3);
+assert.match(domain.rendered,/Logarithmic axes/);
+assert.match(domain.rendered,/Shared keywords: 20/);
+assert.doesNotMatch(domain.rendered,/competitor-3/);
+const missing=vm.runInContext("competitorBubbleChart([{domain:'incomplete',keywords:null,traffic:10,intersections:1}],'example.com',domainLabels())",domain);
+assert.equal(missing,'');
+
 
 const links=context('links');
 links.report={domain:'example.com',cost:.05,list_type:'backlinks',offset:0,sections:{summary:{rank:20,backlinks:75,referring_domains:12},backlinks:{total:75,items:Array.from({length:50},(_,i)=>({url_from:'https://example.net/'+i,anchor:'test-'+i}))}}};

@@ -59,3 +59,10 @@ bash deploy.sh
 Hover over the result-table column headings for descriptions of SEO metrics; the info button also works by keyboard or touch without changing sorting.
 
 For a country/language combination unavailable in DataForSEO Labs, Keyword Explorer and Keyword Volume Checker can use the Google Ads live API. The deployment also synchronizes the free Google Ads locations and languages catalogues, so only supported options are offered. The preferred local language is selected when a country changes. A cross-language Ads request shows a data-availability notice (internal estimate $0.09 per task, reserve $0.10); KD and intent are unavailable and organic difficulty filtering is disabled. The difficulty, domain and local lead tools do not send a paid request for an unsupported Labs combination. Google Ads suggestions are filtered by minimum volume and sliced to the user's requested row limit on the server. Source is identified in results; provider cost is not displayed to customers. Live Ads pricing: https://dataforseo.com/pricing/keywords-data/google-ads.
+
+
+### Visual analytics
+
+The results use inline, accessible score gauges, metric icons and a competitive bubble plot. Bubble positions use logarithmic axes (log(1 + value)) so both small and large domains remain visible; bubble area represents shared keyword count, with a small minimum marker for visibility. The map uses only the same rows visible in the table for the current plan.
+
+Country flags use [flag-icons](https://github.com/lipis/flag-icons) v7.3.2 (MIT). Common flags are bundled in `src/flags` with the original license. Deployment optionally downloads and caches the complete pinned SVG collection with `sync_flags.py`. No third-party request is made from the user's browser; missing flags fall back to emoji. Download failure does not interrupt deployment.

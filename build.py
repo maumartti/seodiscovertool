@@ -9,6 +9,11 @@ DOMAIN='https://seodiscovertool.com'
 LANGUAGES={'en':'English','es':'Español','de':'Deutsch','fr':'Français','it':'Italiano','pt':'Português'}
 # Version the frontend assets so an older browser cache cannot hide newly available languages.
 ASSET_VERSION=hashlib.sha256(b''.join((ROOT/f).read_bytes() for f in ('src/loading.js','src/app.js','src/account.js','src/charts.js','src/style.css','src/google-g.svg','translations.tsv'))).hexdigest()[:12]
+FLAG_DIRS=[ROOT/'src'/'flags']
+if os.environ.get('SEO_FLAGS_DIR'):
+ FLAG_DIRS.append(Path(os.environ['SEO_FLAGS_DIR']))
+FLAG_FILES={p.name:p for directory in FLAG_DIRS for p in directory.glob('*.svg') if len(p.stem)==2 and p.stem.isalpha() and p.stem.islower()}
+ASSET_VERSION=hashlib.sha256((ASSET_VERSION+'|'+','.join(sorted(FLAG_FILES))).encode()).hexdigest()[:12]
 NEW_LANGS=('de','fr','it','pt')
 TRANSLATIONS={l:{} for l in NEW_LANGS}
 for line in (ROOT/'translations.tsv').read_text(encoding='utf-8').splitlines():
@@ -193,12 +198,15 @@ DOCS={
 'terms':('Beta terms','Términos de beta','Tools are provided for evaluation; live data is estimated and may be unavailable or outdated. Guest access includes two trial searches, subject to availability and abuse protection. Verified accounts receive Free access while launch spots are available. Daily query limits are maximums; new-data requests are also subject to monthly usage limits that depend on the type of report. Cached results count toward daily limits only, when available. Do not share accounts or automate requests. Paid subscriptions are not yet available.','Las herramientas se ofrecen para evaluación; los datos son estimaciones y pueden faltar o estar desactualizados. El acceso de invitado incluye dos consultas de prueba, sujeto a disponibilidad y protección contra abusos. Las cuentas verificadas reciben Free mientras haya lugares disponibles. Los cupos diarios son máximos; los datos nuevos tienen además límites mensuales que dependen del tipo de informe. Las consultas en caché, cuando estén disponibles, cuentan solo para el límite diario. No compartas cuentas ni automatices consultas. Las suscripciones de pago aún no están disponibles.')}
 def build():
  OUT.mkdir(exist_ok=True); (OUT/'assets').mkdir(exist_ok=True)
+ flags_out=OUT/'assets'/'flags'; flags_out.mkdir(exist_ok=True)
+ for name,source in FLAG_FILES.items(): shutil.copy2(source,flags_out/name)
+ shutil.copy2(ROOT/'src'/'flags'/'LICENSE',flags_out/'LICENSE')
  for f in ['style.css','loading.js','app.js','account.js','charts.js','favicon.svg','google-g.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
  for f in ['api.php','budget.php','domain-report.php','local-leads.php','auth.php','account.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
  (OUT/'assets'/'locations.json').write_text(json.dumps(LOCATIONS,ensure_ascii=False),encoding='utf-8')
  paths=[]
  for l in LANGUAGES:
-  (OUT/'assets'/f'i18n-{l}.js').write_text('globalThis.SEO_TRANSLATIONS = '+json.dumps(TRANSLATIONS.get(l,{}),ensure_ascii=False)+';\n',encoding='utf-8')
+  (OUT/'assets'/f'i18n-{l}.js').write_text('globalThis.SEO_TRANSLATIONS = '+json.dumps(TRANSLATIONS.get(l,{}),ensure_ascii=False)+';\n'+'globalThis.SEO_FLAGS = '+json.dumps(sorted(p[:-4] for p in FLAG_FILES))+';\n',encoding='utf-8')
   title=t('Free SEO Tools & Keyword Research','Herramientas SEO gratis e investigación de palabras clave',l)
   write(l,'',title+' | SEO Discover Tool',t('Discover keyword opportunities and use free on-page SEO tools.','Descubre oportunidades de palabras clave y usa herramientas SEO on-page gratis.',l),home(l));paths.append(url('',l))
   write(l,'account',t('Your SEO workspace','Tu espacio de trabajo SEO',l)+' | SEO Discover Tool',t('Sign in','Iniciar sesión',l),accountpage(l))

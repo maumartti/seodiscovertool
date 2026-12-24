@@ -36,7 +36,10 @@ chmod 0640 "$CONFIG/guest.hash-key"
 python3 sync_locations.py --credentials "$CONFIG/dataforseo.credentials" --output "$CONFIG/locations.json"
 chown root:www-data "$CONFIG/locations.json"
 chmod 0640 "$CONFIG/locations.json"
-SEO_LOCATIONS_FILE="$CONFIG/locations.json" python3 build.py
+FLAGS_CACHE=/var/cache/seodiscovertool/flag-icons-7.3.2
+install -d -m 0755 -o root -g root "$FLAGS_CACHE"
+python3 sync_flags.py --output "$FLAGS_CACHE"
+SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" python3 build.py
 install -d -m 0750 -o www-data -g www-data "$STATE"
 install -d -m 0700 -o www-data -g www-data "$STATE/sessions"
 for config in admin.email google.client-id google.client-secret; do
