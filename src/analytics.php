@@ -2,6 +2,11 @@
 declare(strict_types=1);
 // Private first-party operational analytics. No third-party visitor requests.
 if(!defined('SEO_GEO_DB'))define('SEO_GEO_DB','/var/cache/seodiscovertool/ip-country.sqlite');
+if(!defined('SEO_CRAWLER_RANGES'))define('SEO_CRAWLER_RANGES',SEO_CONFIG.'/crawler-ranges.json');
+// IDs from the previous, unvalidated pageview system have no prefix. Keep
+// that history until regular retention expires, but exclude it from human metrics.
+const ANALYTICS_HUMAN_PREFIX='h2:';
+const ANALYTICS_HUMAN_SQL="visitor LIKE 'h2:%'";
 const ANALYTICS_ONLINE_SECONDS=300;
 const ANALYTICS_IP_RETENTION=2592000; // 30 days
 const ANALYTICS_DAILY_RETENTION=90;
@@ -31,6 +36,33 @@ function analyticsIp(string $ip): string {
     if(strlen($packed)===16&&substr($packed,0,12)===hex2bin('00000000000000000000ffff'))$packed=substr($packed,12);
     return inet_ntop($packed)?:'';
 }
+function analyticsIpInRange(string $ip,string $cidr): bool {
+    $parts=explode('/',$cidr,2);
+    if(count($parts)!==2||!ctype_digit($parts[1]))return false;
+    $address=@inet_pton($ip);$network=@inet_pton($parts[0]);$bits=(int)$parts[1];
+    if($address===false||$network===false||strlen($address)!==strlen($network)||$bits>strlen($address)*8)return false;
+    $whole=intdiv($bits,8);$rest=$bits%8;
+    if(substr($address,0,$whole)!==substr($network,0,$whole))return false;
+    if($rest===0)return true;
+    $mask=(0xff<<(8-$rest))&0xff;
+    return (ord($address[$whole])&$mask)===(ord($network[$whole])&$mask);
+}
+function analyticsIsAutomated(string $ip,string $agent): bool {
+    // Do not use the whole Google/hosting ASN: those networks can have real people.
+    if($agent===''||preg_match('~bot|crawler|spider|slurp|googleother|google-inspectiontool|headless|lighthouse|bingpreview|facebookexternalhit|curl/|wget/|python-requests|httpclient|scrapy|phantomjs|selenium|playwright|puppeteer~i',$agent))return true;
+    if(analyticsIpInRange($ip,'192.178.4.192/27'))return true; // observed Googlebot range
+    static $ranges=null;
+    if($ranges===null){
+        $data=is_readable(SEO_CRAWLER_RANGES)?json_decode((string)@file_get_contents(SEO_CRAWLER_RANGES),true):null;
+        $ranges=is_array($data)?$data:[];
+    }
+    foreach($ranges as $range)if(is_string($range)&&analyticsIpInRange($ip,$range))return true;
+    return false;
+}
+function analyticsInteractionAllowed(array $in): bool {
+    return in_array($in['event']??null,['human_pageview','human_activity'],true)
+        &&in_array($in['input']??null,['pointerdown','keydown','wheel','touchstart'],true);
+}
 function analyticsCountry(string $ip): string {
     if($ip===''||!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)||!is_readable(SEO_GEO_DB))return '';
     try{
@@ -53,7 +85,7 @@ function analyticsExistingVisitor(): ?string {
     if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))return null;
     $secret=accountConfig('guest.hash-key');
     if(!preg_match('/^[a-f0-9]{64}$/D',$secret))throw new RuntimeException('Analytics key is unavailable');
-    return hash_hmac('sha256','analytics:'.$token,$secret);
+    return ANALYTICS_HUMAN_PREFIX.substr(hash_hmac('sha256','analytics:human-v2:'.$token,$secret),0,61);
 }
 function analyticsVisitor(): string {
     $visitor=analyticsExistingVisitor();if($visitor!==null)return $visitor;
@@ -113,7 +145,7 @@ function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $pa
 }
 function analyticsRecord(array $in,?array $user): void {
     $event=$in['event']??'';
-    if(!in_array($event,['pageview','activity'],true))return;
+    if(!analyticsInteractionAllowed($in))return;
     // A signed-in administrator never starts or updates a visitor session.
     if($user&&roleFor($user)==='admin'){
         $visitor=analyticsExistingVisitor();
@@ -124,8 +156,8 @@ function analyticsRecord(array $in,?array $user): void {
         }
         return;
     }
-    $ip=analyticsIp(accountIp());if($ip==='')return;
-    recordAnalyticsVisit(analyticsVisitor(),$ip,$user?(int)$user['id']:null,analyticsPath($in['path']??null),$event==='pageview',time());
+    $ip=analyticsIp(accountIp());if($ip===''||analyticsIsAutomated($ip,(string)($_SERVER['HTTP_USER_AGENT']??'')))return;
+    recordAnalyticsVisit(analyticsVisitor(),$ip,$user?(int)$user['id']:null,analyticsPath($in['path']??null),$event==='human_pageview',time());
 }
 function analyticsRegistrationSeries(array $counts,int $now,string $period): array {
     $today=(new DateTimeImmutable('@'.$now))->setTimezone(new DateTimeZone('UTC'))->setTime(0,0);
@@ -154,7 +186,7 @@ function analyticsUserRows(PDO $db,int $page,string $filter,int $now): array {
       WHERE '.$where.' ORDER BY u.created DESC,u.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
     $q->execute([gmdate('Y-m-d',$now),gmdate('Y-m-01',$now),gmdate('Y-m-01',$now)]);
     $rows=$q->fetchAll();
-    $seen=analyticsDb()->query('SELECT user_id,last_seen FROM user_activity')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $seen=analyticsDb()->query('SELECT user_id,MAX(last_seen) FROM visitors WHERE user_id IS NOT NULL AND '.ANALYTICS_HUMAN_SQL.' GROUP BY user_id')->fetchAll(PDO::FETCH_KEY_PAIR);
     foreach($rows as &$row){
         $row['role']=roleFor($row);unset($row['google_sub']);
         $row['last_seen']=isset($seen[$row['id']])?(int)$seen[$row['id']]:null;
@@ -170,21 +202,21 @@ function analyticsDashboard(PDO $accounts,int $now): array {
     analyticsExcludeOwner($db,$owner);
     analyticsPrune($db,$now);
     $day=gmdate('Y-m-d',$now);$month=gmdate('Y-m-01',$now);
-    $q=$db->prepare('SELECT COUNT(*) AS online,COALESCE(SUM(CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END),0) AS signed_online FROM visitors WHERE last_seen>=?');
+    $q=$db->prepare('SELECT COUNT(*) AS online,COALESCE(SUM(CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END),0) AS signed_online FROM visitors WHERE last_seen>=? AND '.ANALYTICS_HUMAN_SQL);
     $q->execute([$now-ANALYTICS_ONLINE_SECONDS]);$summary=$q->fetch();
     $summary['registered']=(int)$accounts->query('SELECT COUNT(*) FROM users WHERE id<>'.$owner)->fetchColumn();
     $q=$accounts->prepare("SELECT COUNT(*) FROM users WHERE plan='pro' AND verified=1 AND approved=1 AND blocked=0 AND id<>?");$q->execute([$owner]);$summary['pro']=(int)$q->fetchColumn();
     $q=$accounts->prepare('SELECT COALESCE(SUM(queries),0) FROM `usage` WHERE day=? AND user_id<>?');$q->execute([$day,$owner]);$summary['queries_today']=(int)$q->fetchColumn();
-    $q=$db->prepare('SELECT COUNT(*) FROM visitor_days WHERE day=?');$q->execute([$day]);$summary['visitors_today']=(int)$q->fetchColumn();
+    $q=$db->prepare('SELECT COUNT(*) FROM visitor_days WHERE day=? AND '.ANALYTICS_HUMAN_SQL);$q->execute([$day]);$summary['visitors_today']=(int)$q->fetchColumn();
     $q=$accounts->prepare('SELECT substr(created,1,10) AS day,COUNT(*) AS n FROM users WHERE created>=? AND id<>? GROUP BY substr(created,1,10)');
     $q->execute([gmdate('Y-m-01',strtotime('-12 months',$now)),$owner]);$counts=$q->fetchAll(PDO::FETCH_KEY_PAIR);
     $registrations=[];foreach(['day','week','month'] as $period)$registrations[$period]=analyticsRegistrationSeries($counts,$now,$period);
     $summary['signups_today']=(int)($counts[$day]??0);
     $summary['signups_month']=array_sum(array_filter($counts,fn($d)=>$d>=$month,ARRAY_FILTER_USE_KEY));
-    $q=$db->prepare('SELECT day,COUNT(*) AS n FROM visitor_days WHERE day>=? GROUP BY day');$q->execute([gmdate('Y-m-d',$now-13*86400)]);$visits=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+    $q=$db->prepare('SELECT day,COUNT(*) AS n FROM visitor_days WHERE day>=? AND '.ANALYTICS_HUMAN_SQL.' GROUP BY day');$q->execute([gmdate('Y-m-d',$now-13*86400)]);$visits=$q->fetchAll(PDO::FETCH_KEY_PAIR);
     $traffic=analyticsRegistrationSeries($visits,$now,'day');
-    $q=$db->prepare('SELECT country,COUNT(*) AS count FROM visitor_days WHERE day=? GROUP BY country ORDER BY count DESC,country LIMIT 20');$q->execute([$day]);$countries=$q->fetchAll();
-    $visitors=$db->query('SELECT ip,country,user_id,first_seen,last_seen,path,views FROM visitors ORDER BY last_seen DESC LIMIT 200')->fetchAll();
+    $q=$db->prepare('SELECT country,COUNT(*) AS count FROM visitor_days WHERE day=? AND '.ANALYTICS_HUMAN_SQL.' GROUP BY country ORDER BY count DESC,country LIMIT 20');$q->execute([$day]);$countries=$q->fetchAll();
+    $visitors=$db->query('SELECT ip,country,user_id,first_seen,last_seen,path,views FROM visitors WHERE '.ANALYTICS_HUMAN_SQL.' ORDER BY last_seen DESC LIMIT 200')->fetchAll();
     $emails=[];
     foreach($visitors as &$v){
         $v['online']=(int)$v['last_seen']>=$now-ANALYTICS_ONLINE_SECONDS;

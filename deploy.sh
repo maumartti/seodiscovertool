@@ -46,6 +46,10 @@ chmod 0640 "$CONFIG/locations.json"
 FLAGS_CACHE=/var/cache/seodiscovertool/flag-icons-7.3.2
 install -d -m 0755 -o root -g root "$FLAGS_CACHE"
 python3 sync_flags.py --output "$FLAGS_CACHE"
+# Filter crawler-only Google IP ranges locally, without contacting Google for each visitor.
+CRAWLER_CACHE="$CONFIG/crawler-ranges.json"
+python3 sync_crawlers.py --output "$CRAWLER_CACHE" || echo "Crawler filter will use cached ranges and browser/agent checks."
+if [ -f "$CRAWLER_CACHE" ]; then chown root:www-data "$CRAWLER_CACHE"; chmod 0640 "$CRAWLER_CACHE"; fi
 # Country lookup is offline. Failure to download never blocks the website.
 GEO_DB=/var/cache/seodiscovertool/ip-country.sqlite
 python3 sync_geoip.py --output "$GEO_DB" || echo "Country lookup unavailable; visits will show unknown country."

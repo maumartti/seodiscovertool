@@ -70,6 +70,7 @@ try {
             if(!$user||roleFor($user)!=='admin')accountFail(403,'forbidden');
             session_write_close();
             if($action==='dashboard'){
+                analyticsExcludeOwner(analyticsDb(),(int)$user['id'],analyticsExistingVisitor());
                 $dashboard=analyticsDashboard($db,time());
                 try{
                     $day=gmdate('Y-m-d');$budget=budgetStatus($day);
