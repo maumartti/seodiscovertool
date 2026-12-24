@@ -240,7 +240,7 @@ function resultCountry(){
 }
 function countryMetric(country,city=''){
  const code=String(country?.iso||'').toLowerCase(),known=/^[a-z]{2}$/.test(code)&&(globalThis.SEO_FLAGS||[]).includes(code);
- return '<div class="metric metric-country"><small>'+esc(country?.name||t('Country','País'))+'</small>'+(String(city||'').trim()?'<span class="metric-city">'+esc(city)+'</span>':'')+'<span class="country-flag-frame" aria-hidden="true">'+(known?'<img class="country-flag-img" src="/assets/flags/'+code+'.svg" width="64" height="48" alt="">':'<span class="country-flag">'+countryFlag(country?.iso)+'</span>')+'</span></div>';
+ return '<div class="metric metric-country"><small>'+esc((country?.name||t('Country','País'))+(String(city||'').trim()?' - '+String(city).trim():''))+'</small><span class="country-flag-frame" aria-hidden="true">'+(known?'<img class="country-flag-img" src="/assets/flags/'+code+'.svg" width="64" height="48" alt="">':'<span class="country-flag">'+countryFlag(country?.iso)+'</span>')+'</span></div>';
 }
 function tableMeta(data){
  const cols=[['keyword',t('Keyword','Palabra clave')],['volume',t('Volume','Volumen')],['kd','KD'],['cpc','CPC'],['ads',t('Ads competition','Competencia Ads')],['intent',t('Intent','Intención')],['trend',t('Trend','Tendencia')]];

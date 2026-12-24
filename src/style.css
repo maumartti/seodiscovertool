@@ -406,5 +406,5 @@
 .top .nav{max-width:none;padding-inline:26px}
 @media(max-width:760px){.top .nav{padding-inline:18px}}
 
-/* Optional city in the market summary. */
-.metric-city{display:block;font-size:13px;font-weight:600;color:var(--muted);line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+/* Allow longer country and city names to wrap within the market card. */
+.metric-country small{white-space:normal;overflow-wrap:anywhere}

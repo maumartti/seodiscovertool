@@ -60,8 +60,7 @@ def table(columns, rows, limit=10, extra_class=""):
 # Fictional tables use a fixed US example market. Heiwork uses its real saved Uruguay market.
 def country_card(country, iso, city=None):
     assert iso in ('us','uy')
-    return (f'<div class="metric metric-country"><small>{h(country)}</small>' +
-            (f'<span class="metric-city">{h(city)}</span>' if city else '') +
+    return (f'<div class="metric metric-country"><small>{h(country + (' - ' + city if city else ''))}</small>'
             f'<span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/{iso}.svg" width="64" height="48" alt="{h(country)}"></span></div>')
 
 def metrics(items, country=None):
@@ -213,11 +212,11 @@ def panel_contents(mode):
             fb = social_icon('Facebook','fb','f')
             ig = social_icon('Instagram','ig')
             social = Html('<div class="social-list">'+(fb+ig if i%3==0 else fb if i%3==1 else '—')+'</div>')
-            business = Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small><span class="lead-map-link demo-contact" title="Demo only">Open in Maps <span class="lead-map-icon" aria-hidden="true"></span></span>')
+            business = Html(f'<strong>{h(name)}</strong><small class="lead-address">Miami · Dental clinic</small><span class="lead-map-link demo-contact" title="Demo only">Open in Maps <span class="lead-map-icon" aria-hidden="true"></span></span>')
             phone = Html(f'<span class="lead-phone demo-contact" title="Demo number">+1 202-555-01{i:02}</span>')
             whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only"><span class="whatsapp-icon" aria-hidden="true"></span>Try WhatsApp</span>')
             return (business, phone, whatsapp, site, email, social)
-        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')], country=('United States','us','Sample City')) + table(
+        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')], country=('United States','us','Miami')) + table(
             ['Business','Phone','WhatsApp','Website','Email','Social profiles'],
             [lead(i,name) for i,name in enumerate(names)], extra_class='lead-table demo-lead-table')
     if mode == 'serp':
