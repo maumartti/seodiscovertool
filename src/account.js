@@ -4,6 +4,9 @@
  const escape=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
  const base=(lang==='en'?'':'/'+lang)+'/account/',page=$('account-card'),params=new URLSearchParams(location.search);
  const returnPath=()=>{let raw=params.get('return');if(!raw)return base;try{let u=new URL(raw,location.origin);return u.origin===location.origin&&!raw.startsWith('//')?u.pathname+u.search:base}catch{return base}};
+ const wantsPro=params.get('upgrade')==='1';
+ const loginReturn=()=>wantsPro?base+'?'+new URLSearchParams({upgrade:'1',return:returnPath()}):returnPath();
+ const proLink=base+'?'+new URLSearchParams({upgrade:'1',return:location.pathname+location.search});
  const accountLink=base+'?'+new URLSearchParams({return:location.pathname+location.search});
  const registerLink=base+'?'+new URLSearchParams({register:'1',return:location.pathname+location.search});
  const roleText=r=>({admin:tr('Administrator','Administrador'),free:tr('Free','Gratis'),pro:'Pro',pending:tr('Pending approval','Pendiente de aprobación'),blocked:tr('Blocked','Bloqueado')}[r]||'—');
@@ -17,29 +20,96 @@
   bad_login:tr('Email or password is incorrect.','El correo o la contraseña son incorrectos.'),
   slow_down:tr('Too many attempts. Try again later.','Demasiados intentos. Intenta más tarde.'),
   unverified:tr('Email verification is required before approval.','Debes verificar el correo antes de aprobar la cuenta.'),
-  cohort_full:tr('The first 50 free accounts have been activated.','Ya se activaron las primeras 50 cuentas gratis.'),
+  cohort_full:tr('Free launch spots are currently filled.','Los lugares gratuitos de lanzamiento están ocupados por el momento.'),
   setup_incomplete:tr('Account service is not configured yet.','El servicio de cuentas aún no está configurado.'),
   other:tr('Unable to complete the request. Try again.','No se pudo completar la solicitud. Intenta otra vez.')
  };
- const status=(s,error=false)=>{if($('account-status')){$('account-status').textContent=s;$('account-status').className=error?'notice error':'subtle'}};
+ const status=(s,error=false,code=null)=>{
+  const node=$('account-status');if(!node)return;
+  node.textContent=s;node.className=error?'notice error':'subtle';
+  if(['account_exists','verify_failed','bad_login'].includes(code)&&!globalThis.SEOAccount){
+   const a=document.createElement('button');a.type='button';a.className='button small secondary';a.textContent=tr('Sign in','Iniciar sesión')+' →';a.addEventListener('click',()=>{$('login-tab')?.click();$('login-form')?.querySelector('input')?.focus()});node.append(' ',a);
+  }
+ };
  async function call(action,payload=null){
   const response=await fetch('/account.php'+(payload===null?'?action='+encodeURIComponent(action):''),payload===null?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,lang,...payload})});
   let data;try{data=await response.json()}catch{throw Error(messages.setup_incomplete)}
-  if(!response.ok||!data.ok)throw Error(messages[data.error]||messages.other);return data;
+  if(!response.ok||!data.ok)throw Object.assign(Error(messages[data.error]||messages.other),{code:data.error});return data;
  }
+ // A single same-origin auth dialog shares the account endpoint and security rules.
+ let authDialog=null,googleAvailable=null;
+ const authIcon=(kind)=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+({
+  name:'<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  password:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="m3 3 18 18M10.7 10.7a2 2 0 0 0 2.6 2.6M6.2 6.2C3.4 8.1 2 12 2 12s3.5 7 10 7c1.3 0 2.4-.3 3.5-.7M10 5.2c.7-.1 1.3-.2 2-.2 6.5 0 10 7 10 7s-1 2.1-2.9 4"/>',
+  brand:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M6.5 13l3-4 3 2 3-5"/>'
+ }[kind]||'')+'</svg>';
+ function openSEOAuth({register=true,reason=''}={}){
+  // Do not interrupt authenticated users or replace the dedicated account page.
+  if(page||globalThis.SEOAccount)return false;
+  if(authDialog?.open)return true;
+  const priorFocus=document.activeElement;
+  const dialog=authDialog||document.createElement('dialog');authDialog=dialog;dialog.id='auth-dialog';dialog.className='auth-dialog';dialog.setAttribute('aria-labelledby','auth-title');
+  const prefix=lang==='en'?'':'/'+lang,here=location.pathname+location.search;
+  const signup=()=>base+'?'+new URLSearchParams({register:'1',return:here});
+  const e=escape;
+  const field=(name,label,kind,auto,extra='')=>'<label class="auth-field"><span>'+e(label)+'</span><span class="auth-control">'+authIcon(name)+'<input name="'+name+'" type="'+kind+'" autocomplete="'+auto+'" required '+extra+' placeholder="'+e(label)+'">'+(name==='password'?'<button type="button" class="auth-password-toggle" aria-pressed="false" aria-label="'+e(tr('Show password','Mostrar contraseña'))+'">'+authIcon('eye')+'</button>':'')+'</span></label>';
+  let modeRegister=register,busy=false;
+  const draw=()=>{
+   const title=modeRegister?tr('Create your free account','Crea tu cuenta gratis'):tr('Welcome back','Bienvenido de nuevo');
+   const intro=modeRegister?(reason==='guest_preview'?tr('Unlock more keyword ideas for free','Desbloquea más ideas de palabras clave gratis'):tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.')):tr('Sign in to use live SEO data.','Inicia sesión para usar datos SEO en vivo.');
+   dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+e(tr('Close','Cerrar'))+'">×</button><div class="auth-heading"><span class="auth-brand">'+authIcon('brand')+'</span><div><h2 id="auth-title">'+e(title)+'</h2><p>'+e(intro)+'</p></div></div><div id="auth-feedback" role="status" aria-live="polite"></div><form class="auth-form">'+(modeRegister?field('name',tr('Full name','Nombre completo'),'text','name','maxlength="100"'):'')+field('email',tr('Email','Correo electrónico'),'email','email','maxlength="254"')+field('password',tr('Password','Contraseña'),'password',modeRegister?'new-password':'current-password','maxlength="72"'+(modeRegister?' minlength="12"':''))+(modeRegister?'<p class="auth-help">'+e(tr('At least 12 characters','Al menos 12 caracteres'))+'</p><label class="checkline auth-consent"><input name="marketing" type="checkbox">'+e(tr('Send me product news and offers (optional).','Enviarme novedades y ofertas (opcional).'))+'</label>':'')+'<button type="submit" class="button auth-submit">'+e(modeRegister?tr('Create free account','Crear cuenta gratis'):tr('Sign in','Iniciar sesión'))+' →</button></form><div class="auth-social" '+(googleAvailable===false?'hidden':'')+'><div class="account-divider"><span>'+e(tr('or continue with','o continúa con'))+'</span></div><a class="google-button" href="/account.php?'+e(new URLSearchParams({action:'google',lang,return:here}))+'"><img class="google-g" src="/assets/google-g.svg" width="24" height="24" alt="">'+e(tr('Continue with Google','Continuar con Google'))+'</a></div><p class="auth-legal">'+e(tr('Usage limits apply.','Se aplican límites de uso.'))+' <a href="'+prefix+'/terms/">'+e(tr('Beta terms','Términos de beta'))+'</a> · <a href="'+prefix+'/privacy/">'+e(tr('Privacy','Privacidad'))+'</a></p><div class="auth-switch">'+e(modeRegister?tr('Already have an account?','¿Ya tienes cuenta?'):tr('New here?','¿Eres nuevo?'))+' <button class="auth-switch-button" type="button">'+e(modeRegister?tr('Sign in','Iniciar sesión'):tr('Create account','Crear cuenta'))+'</button></div><a class="auth-full-page" href="'+e(modeRegister?signup():accountLink)+'">'+e(tr('Open account page','Abrir página de cuenta'))+' →</a>';
+   const form=dialog.querySelector('form'),pw=form.elements.password,toggle=dialog.querySelector('.auth-password-toggle'),close=dialog.querySelector('.upgrade-close');
+   close.addEventListener('click',()=>{if(!busy)dialog.close()});
+   toggle.addEventListener('click',()=>{const visible=pw.type==='password';pw.type=visible?'text':'password';toggle.innerHTML=authIcon(visible?'eyeoff':'eye');toggle.setAttribute('aria-pressed',String(visible));toggle.setAttribute('aria-label',tr(visible?'Hide password':'Show password',visible?'Ocultar contraseña':'Mostrar contraseña'))});
+   dialog.querySelector('.auth-switch-button').addEventListener('click',()=>{if(!busy){modeRegister=!modeRegister;draw();dialog.querySelector('input')?.focus()}});
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();if(busy)return;busy=true;
+    const feedback=dialog.querySelector('#auth-feedback'),submit=form.querySelector('[type=submit]'),fields=form.elements;
+    submit.disabled=true;feedback.textContent='';feedback.className='';
+    try{
+     const values=Object.fromEntries(new FormData(form));values.marketing=fields.marketing?.checked??false;
+     const data=await call(modeRegister?'register':'login',values);
+     nav(data.user);
+     if(!modeRegister&&['free','pro','admin'].includes(data.user.role)){form.reset();const toolStatus=$('status');if(toolStatus?.className==='action-notice'){toolStatus.textContent='';toolStatus.className='subtle'}dialog.close();return}
+     const message=modeRegister?(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.')):tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.');
+     form.reset();
+     dialog.innerHTML='<button type="button" class="upgrade-close" aria-label="'+e(tr('Close','Cerrar'))+'">×</button><div class="auth-heading"><span class="auth-brand">'+authIcon('brand')+'</span><h2 id="auth-title">'+e(tr('My account','Mi cuenta'))+'</h2></div><p class="notice">'+e(message)+'</p><a class="button auth-submit" href="'+e(accountLink)+'">'+e(tr('My account','Mi cuenta'))+' →</a>';
+     dialog.querySelector('.upgrade-close').addEventListener('click',()=>dialog.close());
+    }catch(err){feedback.textContent=err.message;feedback.className='notice error';if(err.code==='account_exists'){const b=document.createElement('button');b.type='button';b.className='button small secondary';b.textContent=tr('Sign in','Iniciar sesión')+' →';b.addEventListener('click',()=>{modeRegister=false;draw()});feedback.append(' ',b)}}finally{busy=false;submit.disabled=false}
+   });
+  };
+  draw();if(!dialog.isConnected)document.body.append(dialog);
+  // Replace event properties so reopening the dialog cannot stack up listeners.
+  dialog.oncancel=event=>{if(busy)event.preventDefault()};
+  dialog.onclose=()=>{const form=dialog.querySelector('form');form?.reset();if(priorFocus?.isConnected)priorFocus.focus()};
+  dialog.showModal();return true;
+ }
+ globalThis.openSEOAuth=openSEOAuth;
+ // A sign-in click opens the form without losing the user's current research.
+ $('account-nav')?.addEventListener('click',event=>{
+  if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  if(openSEOAuth({register:false}))event.preventDefault();
+ });
  function nav(user,guest=null){
   globalThis.SEOAccount=user;globalThis.SEOGuest=guest;
+  document.querySelectorAll('.plan-inline').forEach(a=>{a.hidden=['pro','admin'].includes(user?.role);});
   const limit=$('limit');if(limit){const cap=['admin','pro'].includes(user?.role)?100:user?.role==='free'?20:10;if(Number(limit.value)>cap)limit.value=String(cap);}
   if($('account-nav')){$('account-nav').href=user?base:accountLink;$('account-nav').textContent=user?tr('My account','Mi cuenta'):tr('Sign in','Iniciar sesión')}
   const notice=$('tool-account');if(!notice)return;
   if(!user){
    const remaining=guest?.remaining??2;
-   notice.querySelector('span').textContent=remaining>0?tr('Free trial searches remaining','Consultas de prueba restantes')+': '+remaining+' / 2 · '+tr('No account needed','Sin necesidad de cuenta'):tr('Create a free account to unlock 7 daily searches.','Crea una cuenta gratis para desbloquear 7 consultas diarias.');
-   notice.querySelector('a').href=registerLink;notice.querySelector('a').textContent=tr('Create free account','Crear cuenta gratis')+' →';return
+   notice.querySelector('span').textContent=remaining>0?tr('Try live research for free. No account needed.','Prueba las consultas gratis. No necesitas una cuenta.'):tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.');
+   notice.querySelector('a').className='button small';notice.querySelector('a').href=registerLink;notice.querySelector('a').textContent=tr('Create free account','Crear cuenta gratis')+' →';return
   }
   const allowed=['admin','pro','free'].includes(user.role);
-  notice.querySelector('span').textContent=!allowed?tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.'):user.role==='admin'?tr('Administrator access · All tools','Acceso de administrador · Todas las herramientas'):roleText(user.role)+' · '+tr('Today','Hoy')+': '+user.used_today+' / '+user.daily_limit;
-  notice.querySelector('a').href=base;notice.querySelector('a').textContent=tr('My account','Mi cuenta')+' →';
+  notice.querySelector('span').textContent=!allowed?tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.'):user.role==='admin'?tr('Administrator access · All tools','Acceso de administrador · Todas las herramientas'):roleText(user.role)+' · '+tr('My account','Mi cuenta');
+  const exhausted=user.role==='free'&&(user.used_today>=user.daily_limit||user.monthly_data_remaining_pct===0);
+  if(exhausted)notice.querySelector('span').textContent=tr('Go further with Pro','Llega más lejos con Pro');
+  notice.querySelector('a').className='button small'+(exhausted?'':' secondary');
+  notice.querySelector('a').href=exhausted?proLink:base;notice.querySelector('a').textContent=(exhausted?tr('View Pro plan','Ver plan Pro'):tr('My account','Mi cuenta'))+' →';
  }
  async function adminPanel(){
   const panel=$('admin-panel');if(!panel)return;
@@ -54,13 +124,13 @@
  function render(user,google=true,guest=null){
   nav(user,guest);if(!page)return;
   $('account-guest').hidden=!!user;$('account-signed').hidden=!user;
-  if(!user){const g=$('google-signin');g.href='/account.php?'+new URLSearchParams({action:'google',lang,return:returnPath()});g.hidden=!google;return}
+  if(!user){$('account-pro-intro').hidden=!wantsPro;const g=$('google-signin');g.href='/account.php?'+new URLSearchParams({action:'google',lang,return:loginReturn()});g.hidden=!google;return}
   const pending=user.role==='pending',active=['admin','pro','free'].includes(user.role);
   $('account-signed').innerHTML='<div class="report-intro"><div><h2>'+escape(user.name)+'</h2><p class="subtle">'+escape(user.email)+'</p></div><span class="pill '+(active?'green':'amber')+'">'+escape(roleText(user.role))+'</span></div>'+
    (pending?'<p class="notice">'+escape(user.verified?tr('Your email is verified. You are on the early-access waiting list.','Tu correo está verificado. Estás en la lista de espera de acceso anticipado.'):tr('Check your email to verify your address.','Revisa tu correo para verificar tu dirección.'))+'</p>':'')+
    (active?'<div class="account-summary"><div class="metric"><small>'+escape(tr('Queries today','Consultas de hoy'))+'</small><strong>'+user.used_today+(user.daily_limit===null?'':' / '+user.daily_limit)+'</strong></div><div class="metric"><small>'+escape(user.role==='admin'?tr('Internal API spend this month','Gasto interno de API este mes'):tr('Monthly new-data allowance remaining','Cupo mensual de datos nuevos restante'))+'</small><strong>'+(user.role==='admin'?'$'+Number(user.monthly_spend).toFixed(3):escape(user.monthly_data_remaining_pct)+'%')+'</strong>'+(user.role==='admin'?'':'<div class="usage-track" role="progressbar" aria-label="'+escape(tr('Monthly new-data allowance remaining','Cupo mensual de datos nuevos restante'))+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.max(0,Math.min(100,Number(user.monthly_data_remaining_pct)||0))+'"><span style="width:'+Math.max(0,Math.min(100,Number(user.monthly_data_remaining_pct)||0))+'%"></span></div>')+'</div></div>':'')+
    (active&&user.role!=='admin'?'<p class="subtle usage-note">'+escape(tr('Daily limits are maximums. New-data reports also use a monthly allowance; larger reports use more of it. Track your remaining allowance in your account.','Los límites diarios son máximos. Los informes con datos nuevos también utilizan un cupo mensual; los informes más amplios consumen más. Consulta el cupo restante en tu cuenta.'))+'</p>':'')+
-   (['free','pending'].includes(user.role)?'<div class="account-upgrade"><div><strong>SEO Discover Pro</strong><p class="subtle">$14 / '+escape(tr('month','mes'))+' · '+escape(tr('Up to 200 queries per day','Hasta 200 consultas al día'))+'</p><p class="subtle">'+escape(tr('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'))+'</p></div><button type="button" class="button small" id="request-pro" '+(user.pro_requested?'disabled':'')+'>'+escape(user.pro_requested?tr('Pro requested','Solicitó Pro'):tr('Request Pro access','Solicitar acceso Pro'))+'</button><p class="subtle">'+escape(tr('Early access · No payment will be collected yet.','Acceso anticipado · Aún no se realizará ningún cobro.'))+'</p></div>':'')+
+   (['free','pending'].includes(user.role)?'<div class="account-upgrade"><div><strong>SEO Discover Pro</strong><p class="subtle">$14 / '+escape(tr('month','mes'))+' · '+escape(tr('Expanded daily research allowance','Cupo diario de investigación ampliado'))+'</p><p class="subtle">'+escape(tr('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'))+'</p><a class="plan-limit-link" href="'+escape((lang==='en'?'':'/'+lang)+'/terms/')+'">'+escape(tr('View usage limits','Ver límites de uso'))+'</a></div><button type="button" class="button small" id="request-pro" '+(user.pro_requested?'disabled':'')+'>'+escape(user.pro_requested?tr('Pro requested','Solicitó Pro'):tr('Request Pro access','Solicitar acceso Pro'))+'</button><p class="subtle">'+escape(tr('Early access · No payment will be collected yet.','Acceso anticipado · Aún no se realizará ningún cobro.'))+'</p></div>':'')+
    '<label class="checkline" style="margin-top:18px"><input id="marketing-setting" type="checkbox" '+(user.marketing?'checked':'')+'>'+escape(tr('Send me product news and offers (optional).','Enviarme novedades y ofertas (opcional).'))+'</label>'+
    '<div class="account-actions">'+(active?'<a class="button" href="'+escape(returnPath()===base?(lang==='en'?'/':'/'+lang+'/')+'#tools':returnPath())+'">'+escape(tr('Explore tools','Explorar herramientas'))+'</a>':'')+(!user.verified?'<button class="button secondary small" id="resend-verify">'+escape(tr('Resend verification email','Reenviar correo de verificación'))+'</button>':'')+'<button class="button secondary" id="logout">'+escape(tr('Sign out','Cerrar sesión'))+'</button></div>';
   $('request-pro')?.addEventListener('click',async e=>{e.target.disabled=true;try{await call('request_pro',{});render({...user,pro_requested:true});status(tr('Pro interest recorded. We will contact you when checkout is available.','Registramos tu interés en Pro. Te contactaremos cuando el pago esté disponible.'))}catch(err){status(err.message,true);e.target.disabled=false}});
@@ -69,16 +139,16 @@
   $('resend-verify')?.addEventListener('click',async e=>{e.target.disabled=true;try{const data=await call('resend',{});status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent)}catch(err){status(err.message,true)}finally{e.target.disabled=false}});
   if(user.role==='admin')adminPanel();
  }
- async function refresh(){try{const data=await call('status');render(data.user,data.google,data.guest);if(page)status(messages[params.get('notice')]||'')}catch(err){if(page){$('account-guest').hidden=false;$('google-signin').hidden=true;status(err.message,true)}}}
+ async function refresh(){try{const data=await call('status');googleAvailable=data.google;if(authDialog?.open){const social=authDialog.querySelector('.auth-social');if(social)social.hidden=!googleAvailable;}render(data.user,data.google,data.guest);if(page)status(messages[params.get('notice')]||'',false,params.get('notice'))}catch(err){if(page){$('account-guest').hidden=false;$('google-signin').hidden=true;status(err.message,true)}}}
  globalThis.refreshSEOAccount=refresh;
  if(page){
   const tab=register=>{$('register-form').hidden=!register;$('login-form').hidden=register;$('login-tab').classList.toggle('secondary',register);$('register-tab').classList.toggle('secondary',!register)};
-  if(params.get('register')==='1')tab(true);
+  if(params.get('register')==='1'||wantsPro)tab(true);
   $('login-tab').addEventListener('click',()=>tab(false));$('register-tab').addEventListener('click',()=>tab(true));
   for(const action of ['login','register'])$(action+'-form').addEventListener('submit',async e=>{
    e.preventDefault();const form=e.target,values=Object.fromEntries(new FormData(form));values.marketing=form.elements.marketing?.checked??false;const btn=form.querySelector('button[type=submit]');btn.disabled=true;
-   try{const data=await call(action,values);render(data.user);if(action==='register')status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent);else if(['admin','free','pro'].includes(data.user.role)&&returnPath()!==base)location.href=returnPath();else status('')}
-   catch(err){status(err.message,true)}finally{btn.disabled=false}
+   try{const data=await call(action,values);render(data.user);if(action==='register')status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent);else if(['admin','free','pro'].includes(data.user.role)&&!wantsPro&&returnPath()!==base)location.href=returnPath();else status('')}
+   catch(err){status(err.message,true,err.code)}finally{btn.disabled=false}
   });
  }
  refresh();

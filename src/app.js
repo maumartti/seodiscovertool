@@ -35,7 +35,7 @@ if(countrySelect&&languageSelect){
  countrySelect.replaceChildren(...countryOptions);countrySelect.value=selected;
  function updateLanguageNotice(){
   const source=selectedLanguageSource(), ads=source==='google_ads', unavailable=source==='', note=$('language-note'), kd=$('maxkd');
-  if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(['domain','leads'].includes(mode)?domainUnavailable():mode==='difficulty'?difficultyUnavailable():adsWarning()):'';}
+  if(note){note.hidden=!ads&&!unavailable;note.textContent=unavailable?languageUnavailable():ads?(['domain','leads'].includes(mode)?domainUnavailable():mode==='difficulty'?difficultyUnavailable():adsWarning()):'';if(ads&&mode==='difficulty'){const a=document.createElement('a');a.className='button small secondary';a.href=volumeHref();a.textContent=t('Open Keyword Volume Checker','Abrir comprobador de volumen')+' →';note.append(' ',a)}}
   if(kd){if(ads)kd.value='100';kd.disabled=ads;}
   const submit=$('submit-tool');if(submit)submit.disabled=unavailable||(ads&&['difficulty','domain','leads'].includes(mode));
  }
@@ -104,7 +104,21 @@ function keywordLimitGate(role,requested){
  const cap=['admin','pro'].includes(role)?100:role==='free'?20:10;
  return {cap,reason:requested<=cap?null:(!role||role==='guest')&&requested===20?'guest_preview':'pro_preview'};
 }
-const registerHref=()=> (locale==='en'?'':'/'+locale)+'/account/?'+new URLSearchParams({register:'1',return:location.pathname+location.search});
+const siteHref=slug=>(locale==='en'?'':'/'+locale)+'/'+slug+'/';
+const accountHref=()=>siteHref('account')+'?'+new URLSearchParams({return:location.pathname+location.search});
+const registerHref=()=>siteHref('account')+'?'+new URLSearchParams({register:'1',return:location.pathname+location.search});
+const proHref=()=>siteHref('account')+'?'+new URLSearchParams({upgrade:'1',...(!globalThis.SEOAccount?{register:'1'}:{}),return:location.pathname+location.search});
+function volumeHref(){return (locale==='en'?'':'/'+locale)+'/keyword-volume-checker/'}
+function researchCta(reason,plan){
+ const guest=reason?.startsWith('guest_');
+ if(guest)return {heading:reason==='guest_limit'?t('Your trial is complete','Tu prueba gratuita terminó'):t('Keep researching for free','Sigue investigando gratis'),detail:t('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.'),href:registerHref(),label:t('Create free account','Crear cuenta gratis')};
+ if(reason==='pro_preview'||(['daily_limit','api_allowance'].includes(reason)&&plan==='free'))return {heading:reason==='daily_limit'?t('You reached your free daily limit','Llegaste al límite diario gratuito'):t('Go further with Pro','Llega más lejos con Pro'),detail:t('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'),href:proHref(),label:t('View Pro plan','Ver plan Pro')};
+ if(['daily_limit','api_allowance'].includes(reason)&&plan==='pro')return {href:accountHref(),label:t('View account usage','Ver uso de mi cuenta')};
+ if(reason==='account_pending')return {href:accountHref(),label:t('My account','Mi cuenta')};
+ if(reason==='sign_in')return {href:accountHref(),label:t('Sign in','Iniciar sesión')};
+ if(reason==='keyword_volume')return {href:volumeHref(),label:t('Open Keyword Volume Checker','Abrir comprobador de volumen')};
+ return null;
+}
 // Premium rows are visual placeholders, not obscured provider records. Restricted
 // data never reaches the browser, DOM, sorting, clipboard, or CSV export.
 function previewUpsell(shown,total=null,columns=5,kind=''){
@@ -116,11 +130,12 @@ function previewUpsell(shown,total=null,columns=5,kind=''){
  return '<div class="locked-results '+(kind==='leads'?'locked-leads':'')+'" style="--locked-rest:'+Math.max(1,columns-1)+'"><div class="locked-preview-rows" aria-hidden="true">'+skeletons+'</div><div class="locked-results-overlay"><div class="locked-results-message"><span class="locked-mini-icon" aria-hidden="true">'+seoBrandIcon+'</span><div><strong>'+esc(t('More results with Pro','Más resultados con Pro'))+'</strong><p>'+esc(detail)+'</p></div></div><button type="button" class="button small" data-upgrade="pro_preview">'+esc(t('View more with Pro','Ver más con Pro'))+' →</button></div></div>';
 }
 function openGuestSignup(reason='guest_limit'){
+ if(globalThis.openSEOAuth?.({register:true,reason}))return;
  const existing=$('upgrade-dialog');if(existing?.open)return;
  const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog guest-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
- const heading=reason==='guest_limit'?t('You’ve used your 2 free trial searches','Ya usaste tus 2 consultas de prueba'):reason==='guest_preview'?t('Unlock 20 keyword ideas for free','Desbloquea 20 ideas de palabras clave gratis'):t('Keep researching for free','Sigue investigando gratis');
+ const heading=reason==='guest_limit'?t('Ready to discover more?','¿Listo para descubrir más?'):reason==='guest_preview'?t('Unlock more keyword ideas for free','Desbloquea más ideas de palabras clave gratis'):t('Keep researching for free','Sigue investigando gratis');
  const detail=reason==='guest_allowance'?t('Guest research is temporarily limited. Create an account to access the Free plan.','Las consultas de invitado están temporalmente limitadas. Crea una cuenta para acceder al plan Free.'):t('Create your free account to continue exploring keywords, competitors and backlinks.','Crea tu cuenta gratis para seguir explorando palabras clave, competidores y backlinks.');
- dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+esc(t('Close','Cerrar'))+'">×</button><div class="upgrade-modal-mark" aria-hidden="true">'+seoBrandIcon+'</div><span class="pill green">'+esc(t('Free access','Acceso gratuito'))+'</span><h2 id="upgrade-title">'+esc(heading)+'</h2><p>'+esc(detail)+'</p><div class="trial-stat"><strong>7</strong><span>'+esc(t('Daily searches with a free account','Consultas diarias con una cuenta gratis'))+'</span></div><ul><li>✓ '+esc(t('Search volume and SEO difficulty','Volumen de búsqueda y dificultad SEO'))+'</li><li>✓ '+esc(t('Up to 20 keyword ideas per search','Hasta 20 ideas de palabras clave por búsqueda'))+'</li><li>✓ '+esc(t('Keyword ideas and backlink previews','Ideas de palabras clave y vistas previas de backlinks'))+'</li><li>✓ '+esc(t('No credit card required','No requiere tarjeta de crédito'))+'</li></ul><a class="button upgrade-primary" href="'+esc(registerHref())+'">'+esc(t('Create free account','Crear cuenta gratis'))+' →</a><p class="subtle">'+esc(t('Verify your email or continue with Google. Usage limits apply.','Verifica tu correo o continúa con Google. Se aplican límites de uso.'))+'</p><button type="button" class="upgrade-later">'+esc(t('Maybe later','Quizás más tarde'))+'</button>';
+ dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+esc(t('Close','Cerrar'))+'">×</button><div class="upgrade-modal-mark" aria-hidden="true">'+seoBrandIcon+'</div><span class="pill green">'+esc(t('Free access','Acceso gratuito'))+'</span><h2 id="upgrade-title">'+esc(heading)+'</h2><p>'+esc(detail)+'</p><div class="trial-stat"><strong aria-hidden="true">'+seoBrandIcon+'</strong><span>'+esc(t('More searches with your free account','Más búsquedas con tu cuenta gratis'))+'</span></div><ul><li>✓ '+esc(t('Search volume and SEO difficulty','Volumen de búsqueda y dificultad SEO'))+'</li><li>✓ '+esc(t('More keyword ideas per search','Más ideas de palabras clave por búsqueda'))+'</li><li>✓ '+esc(t('Keyword ideas and backlink previews','Ideas de palabras clave y vistas previas de backlinks'))+'</li><li>✓ '+esc(t('No credit card required','No requiere tarjeta de crédito'))+'</li></ul><a class="button upgrade-primary" href="'+esc(registerHref())+'">'+esc(t('Create free account','Crear cuenta gratis'))+' →</a><p class="subtle">'+esc(t('Verify your email or continue with Google. Usage limits apply.','Verifica tu correo o continúa con Google. Se aplican límites de uso.'))+'</p><a class="plan-limit-link" href="'+esc(siteHref('terms'))+'">'+esc(t('View usage limits','Ver límites de uso'))+'</a><button type="button" class="upgrade-later">'+esc(t('Maybe later','Quizás más tarde'))+'</button>';
  if(!existing)document.body.append(dialog);
  dialog.querySelector('.upgrade-close').addEventListener('click',()=>dialog.close());dialog.querySelector('.upgrade-later').addEventListener('click',()=>dialog.close());dialog.showModal();
 }
@@ -129,10 +144,10 @@ function openUpgrade(reason='pro_preview'){
  const existing=$('upgrade-dialog');if(existing?.open)return;
  const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
  const daily=reason==='daily_limit',allowance=reason==='api_allowance';
- const heading=daily?t('You reached your 7 free daily queries','Llegaste a tus 7 consultas gratuitas de hoy'):allowance?t('Your free live-data allowance is reached','Agotaste el cupo gratuito de datos en vivo'):t('Go further with Pro','Llega más lejos con Pro');
+ const heading=daily?t('You reached your free daily limit','Llegaste al límite diario gratuito'):allowance?t('Your free live-data allowance is reached','Agotaste el cupo gratuito de datos en vivo'):t('Go further with Pro','Llega más lejos con Pro');
  const detail=daily?t('Your daily allowance resets at midnight UTC. Upgrade to Pro to keep researching.','Tu cupo diario se renueva a medianoche UTC. Pasa a Pro para seguir investigando.'):allowance?t('Your existing results may still be available within your daily limit. Explore more with Pro.','Tus resultados guardados pueden seguir disponibles dentro del límite diario. Explora más con Pro.'):t('Discover more keywords, analyze competitors and uncover new link opportunities in one place.','Descubre más palabras clave, analiza competidores y encuentra nuevas oportunidades de enlaces en un solo lugar.');
- const href=(locale==='en'?'':'/'+locale)+'/account/?upgrade=1'+(!globalThis.SEOAccount?'&register=1':'');
- dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+esc(t('Close','Cerrar'))+'">×</button><div class="upgrade-modal-mark" aria-hidden="true">'+seoBrandIcon+'</div><span class="pill">SEO Discover Pro</span><h2 id="upgrade-title">'+esc(heading)+'</h2><p>'+esc(detail)+'</p><div class="upgrade-price">$14 <small>/ '+esc(t('month','mes'))+'</small></div><ul><li>✓ '+esc(t('Up to 200 queries per day','Hasta 200 consultas al día'))+'</li><li>✓ '+esc(t('Up to 100 keyword ideas per search','Hasta 100 ideas de palabras clave por búsqueda'))+'</li><li>✓ '+esc(t('Expanded domain and competitor insights','Análisis ampliado de dominios y competidores'))+'</li><li>✓ '+esc(t('Backlinks and referring domains: 50 per page','Backlinks y dominios referentes: 50 por página'))+'</li><li>✓ '+esc(t('Find up to 50 local businesses per search','Encuentra hasta 50 negocios locales por búsqueda'))+'</li></ul><a class="button upgrade-primary" href="'+esc(href)+'">'+esc(t('Request Pro access','Solicitar acceso Pro'))+' →</a><p class="subtle plan-modal-terms">'+esc(t('Daily limits are maximums. New-data reports also use a monthly allowance; larger reports use more of it. Track your remaining allowance in your account.','Los límites diarios son máximos. Los informes con datos nuevos también utilizan un cupo mensual; los informes más amplios consumen más. Consulta el cupo restante en tu cuenta.'))+'</p><p class="subtle">'+esc(t('Early access · No payment will be collected yet.','Acceso anticipado · Aún no se realizará ningún cobro.'))+'</p><button type="button" class="upgrade-later">'+esc(t('Continue with Free','Continuar con Free'))+'</button>';
+ const href=proHref();
+ dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+esc(t('Close','Cerrar'))+'">×</button><div class="upgrade-modal-mark" aria-hidden="true">'+seoBrandIcon+'</div><span class="pill">SEO Discover Pro</span><h2 id="upgrade-title">'+esc(heading)+'</h2><p>'+esc(detail)+'</p><div class="upgrade-price">$14 <small>/ '+esc(t('month','mes'))+'</small></div><ul><li>✓ '+esc(t('Expanded daily research allowance','Cupo diario de investigación ampliado'))+'</li><li>✓ '+esc(t('Expanded keyword research results','Resultados ampliados de palabras clave'))+'</li><li>✓ '+esc(t('Expanded domain and competitor insights','Análisis ampliado de dominios y competidores'))+'</li><li>✓ '+esc(t('Expanded backlink and referring domain reports','Informes ampliados de backlinks y dominios referentes'))+'</li><li>✓ '+esc(t('Expanded local business discovery','Búsqueda ampliada de negocios locales'))+'</li></ul><a class="button upgrade-primary" href="'+esc(href)+'">'+esc(t('Request Pro access','Solicitar acceso Pro'))+' →</a><p class="subtle plan-modal-terms">'+esc(t('Daily limits are maximums. New-data reports also use a monthly allowance; larger reports use more of it. Track your remaining allowance in your account.','Los límites diarios son máximos. Los informes con datos nuevos también utilizan un cupo mensual; los informes más amplios consumen más. Consulta el cupo restante en tu cuenta.'))+'</p><p class="subtle">'+esc(t('Early access · No payment will be collected yet.','Acceso anticipado · Aún no se realizará ningún cobro.'))+'</p><a class="plan-limit-link" href="'+esc(siteHref('terms'))+'">'+esc(t('View usage limits','Ver límites de uso'))+'</a><button type="button" class="upgrade-later">'+esc(t('Continue with Free','Continuar con Free'))+'</button>';
  if(!existing)document.body.append(dialog);
  dialog.querySelector('.upgrade-close').addEventListener('click',()=>dialog.close());
  dialog.querySelector('.upgrade-later').addEventListener('click',()=>dialog.close());
@@ -143,12 +158,18 @@ function checkResearchResponse(response,data){
  if(!response.ok||!data.ok){
   if(data.plan==='guest'&&['guest_limit','guest_allowance','guest_preview','pro_preview'].includes(data.error_code))openUpgrade(data.error_code);
   else if(data.plan==='free'&&['daily_limit','api_allowance','pro_preview'].includes(data.error_code))openUpgrade(data.error_code);
-  throw Error(apiError(data));
+  throw Object.assign(Error(apiError(data)),{cta:researchCta(data.error_code,data.plan)});
  }
 }
 function show(html,text='',file='result.txt'){hideMetricTooltip();$('results').hidden=false;$('result-content').innerHTML=html;globalThis.SEOCharts?.render($('result-content'));$('result-content').querySelectorAll('[data-upgrade]').forEach(b=>b.addEventListener('click',()=>openUpgrade(b.dataset.upgrade)));output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
 function code(text,file){show('<pre class="output">'+esc(text)+'</pre>',text,file)}
-function status(msg,err=false){$('status').textContent=msg;$('status').className=err?'notice error':'subtle'}
+function status(msg,err=false,cta=null){
+ const node=$('status');if(!node)return;
+ if(cta){
+  node.className='action-notice';
+  node.innerHTML='<span class="action-notice-icon" aria-hidden="true">'+seoBrandIcon+'</span><div class="action-notice-copy"><strong>'+esc(cta.heading||msg)+'</strong>'+(cta.detail?'<p>'+esc(cta.detail)+'</p>':'')+'</div><a class="button small" href="'+esc(cta.href)+'">'+esc(cta.label)+' →</a>';
+ }else{node.textContent=msg;node.className=err?'notice error':'subtle'}
+}
 function words(s){return s.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]}
 function csvCell(value){const s=String(value??'');return '"'+(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"'}
 function trend(hist){if(!Array.isArray(hist)||!hist.length)return '—';const ordered=hist.slice().sort((a,b)=>a.year-b.year||a.month-b.month).slice(-12),max=Math.max(1,...ordered.map(x=>x.search_volume||0));return '<div class="trend" aria-label="'+t('Monthly search trend','Tendencia de búsquedas mensuales')+'">'+ordered.map(x=>'<i title="'+esc(x.year+'-'+String(x.month).padStart(2,'0')+': '+fmt(x.search_volume))+'" style="height:'+Math.max(3,Math.round((x.search_volume||0)/max*30))+'px"></i>').join('')+'</div>'}
@@ -295,7 +316,7 @@ async function requestLinksPage(domain,list,offset){
  button.disabled=true;status(t('Retrieving link data…','Consultando datos de enlaces…'));
  const controls=Array.from($('result-content').querySelectorAll('[data-link-offset],[data-link-list]')).filter(b=>!b.disabled);
  controls.forEach(b=>b.disabled=true);
- try{await fetchLinksReport(domain,list,offset)}catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=false;controls.forEach(b=>b.disabled=false)}
+ try{await fetchLinksReport(domain,list,offset)}catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{button.disabled=false;controls.forEach(b=>b.disabled=false)}
 }
 
 let historySelection='',difficultyFilter='all';
@@ -434,9 +455,9 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
- }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads'))}
+ }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{button.disabled=['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads'))}
 }
-$('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(globalThis.SEOAccount?.role,Number(val('limit')));if(reason){$('limit').value=String(cap);openUpgrade(reason)}});
+$('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(globalThis.SEOAccount?.role,Number(val('limit')));if(reason){$('limit').value=String(cap);status('',false,researchCta(reason,globalThis.SEOAccount?.role||'guest'));openUpgrade(reason)}});
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});
 $('download')?.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([output],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});

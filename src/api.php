@@ -31,14 +31,14 @@ $raw = file_get_contents('php://input', false, null, 0, 16385);
 if ($raw === false || strlen($raw) > 16384) fail(413,'Request too large.','Solicitud demasiado grande.');
 $in = json_decode($raw,true);
 if (!is_array($in)) fail(400,'Invalid request.','Solicitud inválida.');
-if(!originAllowed()) fail(403,'Sign in to use this tool.','Inicia sesión para usar esta herramienta.');
+if(!originAllowed()) fail(403,'Sign in to use this tool.','Inicia sesión para usar esta herramienta.','sign_in');
 $creds=@file_get_contents('/etc/seodiscovertool/dataforseo.credentials');
 if($creds===false||!str_contains($creds,':')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
 try {
     $user=accountUser();
     $role=$user?roleFor($user):'guest';
     if($role==='guest')$GLOBALS['seoGuest']=guestIdentity();
-    if(!in_array($role,['admin','free','pro','guest'],true))fail(403,'Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.');
+    if(!in_array($role,['admin','free','pro','guest'],true))fail(403,'Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.','account_pending');
     $GLOBALS['seoUser']=$user;$GLOBALS['seoRequestRole']=$role;$GLOBALS['seoRequestDay']=gmdate('Y-m-d');
     session_write_close();
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
@@ -79,7 +79,7 @@ if ($mode==='domain') {
     domainReport($in,$country,$language,trim($creds));
 }
 
-if ($source==='google_ads' && $mode==='difficulty') fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
+if ($source==='google_ads' && $mode==='difficulty') fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.','keyword_volume');
 if ($source==='google_ads' && ($in['ads_confirmed']??null)!==true) fail(422,'Confirm the Google Ads estimate before requesting data.','Confirma el costo estimado de Google Ads antes de consultar los datos.');
 $keyword = $in['keyword'] ?? null;
 if (!is_string($keyword) || strlen($keyword)>3500 || trim($keyword)==='') fail(400,'Enter a keyword.','Ingresa palabras clave.');
@@ -94,14 +94,14 @@ if ($mode==='ideas') {
     if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
     // Reject a locked tier before any paid API call or quota consumption.
     $gate=keywordIdeaGate($role,$limit);
-    if($gate==='guest_preview')fail(403,'Create a free account to search up to 20 keyword ideas.','Crea una cuenta gratis para buscar hasta 20 ideas de palabras clave.',$gate);
-    if($gate==='pro_preview')fail(403,'Pro is required for 50 or 100 keyword ideas.','Se requiere Pro para 50 o 100 ideas de palabras clave.',$gate);
+    if($gate==='guest_preview')fail(403,'Create a free account to explore more keyword ideas.','Crea una cuenta gratis para explorar más ideas de palabras clave.',$gate);
+    if($gate==='pro_preview')fail(403,'Explore larger keyword reports with Pro.','Explora informes de palabras clave más amplios con Pro.',$gate);
     if ($source==='labs') {
         $task['limit']=$limit; $filters=[];
         if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
         if($max<100){if($filters)$filters[]='and';$filters[]=['keyword_properties.keyword_difficulty','<=',$max];}
         if(count($filters)===1)$task['filters']=$filters[0];elseif($filters)$task['filters']=$filters;
-    } elseif($max<100) fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.');
+    } elseif($max<100) fail(422,'Organic difficulty is unavailable for this country and language. Use Keyword Volume Checker instead.','La dificultad orgánica no está disponible para este país e idioma. Usa el comprobador de volumen.','keyword_volume');
 }
 if ($source==='google_ads') $task['search_partners']=false;
 $apiPath=$source==='labs'?'dataforseo_labs/google/':'keywords_data/google_ads/';

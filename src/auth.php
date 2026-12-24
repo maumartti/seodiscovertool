@@ -211,7 +211,7 @@ function keywordIdeaGate(string $role,int $requested): ?string {
 }
 function isGuestRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='guest';}
 function isFreeRequest(): bool {return in_array($GLOBALS['seoRequestRole']??null,['guest','free'],true);}
-function failGuestLimit(): never {fail(429,'Your 2 guest searches are used. Create a free account to continue.','Ya usaste tus 2 consultas de invitado. Crea una cuenta gratis para continuar.','guest_limit');}
+function failGuestLimit(): never {fail(429,'Your free trial is complete. Create a free account to continue.','Terminaste tu prueba gratuita. Crea una cuenta gratis para continuar.','guest_limit');}
 function failDailyLimit(): never {fail(429,'Daily query limit reached. Try tomorrow.','Límite diario de consultas alcanzado. Prueba mañana.','daily_limit');}
 function assertDailyQueryAvailable(?array $user): void {
     if(isGuestRequest()){if(guestRemaining($GLOBALS['seoGuest'],$GLOBALS['seoRequestDay'])===0)failGuestLimit();return;}

@@ -90,8 +90,8 @@ const trial=context('ideas');trial.location.pathname='/keyword-research-tool/';
 const dialog={open:false,innerHTML:'',setAttribute(){},querySelector(){return {addEventListener(){}}},showModal(){this.open=true}};
 trial.document.createElement=()=>dialog;trial.document.body={append(){}};
 vm.runInContext("openUpgrade('guest_limit')",trial);
-assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/2 free trial searches/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.doesNotMatch(dialog.innerHTML,/◈/);
-assert.match(dialog.innerHTML,/Daily searches with a free account/);assert.match(dialog.innerHTML,/register=1/);
+assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/Ready to discover more/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.doesNotMatch(dialog.innerHTML,/◈/);
+assert.match(dialog.innerHTML,/More searches with your free account/);assert.match(dialog.innerHTML,/register=1/);
 assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
 dialog.open=false;vm.runInContext("openUpgrade('pro_preview')",trial);
 assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
@@ -107,5 +107,22 @@ for(const [role,requested,expectedCap,reason] of [
  assert.equal(gate.cap,expectedCap);assert.equal(gate.reason,reason);
 }
 dialog.open=false;vm.runInContext("openUpgrade('guest_preview')",trial);
-assert.match(dialog.innerHTML,/Unlock 20 keyword ideas for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
-console.log('PASS: report views, guest and free previews, registration prompt and plan-specific notices.');
+assert.match(dialog.innerHTML,/Unlock more keyword ideas for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
+// A persistent CTA must survive dismissing the modal and lead directly to the correct form.
+const notice={className:'',innerHTML:'',textContent:''};
+trial.document.getElementById=id=>id==='status'?notice:null;
+vm.runInContext("status('',false,researchCta('guest_limit','guest'))",trial);
+assert.match(notice.innerHTML,/Create free account/);
+assert.match(notice.innerHTML,/href="\/account\/\?register=1&amp;return=/);
+assert.doesNotMatch(notice.innerHTML,/7 daily|2 guest/);
+assert.equal(notice.className,'action-notice');
+vm.runInContext("status('',false,researchCta('daily_limit','free'))",trial);
+assert.match(notice.innerHTML,/View Pro plan/);
+assert.match(notice.innerHTML,/upgrade=1/);
+assert.doesNotMatch(notice.innerHTML,/7 free|200 queries/);
+vm.runInContext("status('Daily limit reached',true,researchCta('daily_limit','pro'))",trial);
+assert.match(notice.innerHTML,/View account usage/);
+assert.doesNotMatch(notice.innerHTML,/upgrade=1/);
+vm.runInContext("status('Provider unavailable',true)",trial);
+assert.equal(notice.className,'notice error');assert.equal(notice.textContent,'Provider unavailable');
+console.log('PASS: report views, guest and free previews, persistent CTAs and plan-specific notices.');
