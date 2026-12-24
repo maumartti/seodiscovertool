@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/budget.php';
 require_once __DIR__.'/auth.php';
+require_once __DIR__.'/search-cache.php';
 // Only this endpoint makes paid requests. Configuration and logs are outside the webroot.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -111,16 +112,27 @@ if ($source==='google_ads') $task['search_partners']=false;
 $apiPath=$source==='labs'?'dataforseo_labs/google/':'keywords_data/google_ads/';
 $dir='/var/lib/seodiscovertool';
 if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
-$cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
 $cacheKey=[$source,$endpoint,$task,$limit,$min];if($offset>0)$cacheKey[]=$offset;
-$cachePath=$dir.'/cache-'.hash('sha256',json_encode($cacheKey)).'.json';
+$cacheHash=searchCacheKey($cacheKey);
 // Serialize paid calls, including budget reservation, across PHP workers.
 $lock=budgetLock($dir);
 if(!$lock)fail(429,'Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta en unos segundos.','busy');
 $GLOBALS['seoRequestDay']=gmdate('Y-m-d');
-if($cacheEnabled&&is_file($cachePath)&&time()-filemtime($cachePath)<86400){
-    $cached=json_decode((string)file_get_contents($cachePath),true);
-    if(is_array($cached)&&($cached['ok']??false)){ if($mode==='ideas')$cached['items']=array_slice($cached['items']??[],0,$limit); consumeCurrentQuery(); $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
+$entry=searchCacheLookup('keywords',$cacheHash,SEARCH_CACHE_STANDARD_TTL);
+// A previously paid larger report can satisfy a smaller, otherwise identical page.
+// Still enforce account gates and return only the requested number of rows.
+if(!$entry&&$mode==='ideas'){
+    foreach([20,50,100] as $larger){
+        if($larger<=$limit||$offset+$larger>PRO_KEYWORD_IDEAS)continue;
+        $largerTask=$task;if($source==='labs')$largerTask['limit']=$larger;
+        $largerKey=[$source,$endpoint,$largerTask,$larger,$min];if($offset>0)$largerKey[]=$offset;
+        if($entry=searchCacheLookup('keywords',searchCacheKey($largerKey),SEARCH_CACHE_STANDARD_TTL))break;
+    }
+}
+if($entry){
+    $cached=$entry['data'];
+    if($mode==='ideas')$cached['items']=array_slice($cached['items'],0,$limit);
+    consumeCurrentQuery();$cached['cost']=0;$cached['cached']=true;$cached['cached_at']=$entry['stored_at'];respond(200,$cached);
 }
 $estimate=$source==='google_ads'?0.09:0.012+0.00012*$limit;
 // 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
@@ -158,5 +170,5 @@ if ($source==='google_ads') {
 }
 if($mode==='ideas')$items=array_slice($items,0,$limit);
 $out=['ok'=>true,'items'=>$items,'total'=>$total,'cost'=>$cost,'cached'=>false,'source'=>$source];
-if($cacheEnabled) @file_put_contents($cachePath,json_encode($out,JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX);
+searchCacheSave('keywords',$cacheHash,$out,SEARCH_CACHE_STANDARD_TTL);
 respond(200,$out);

@@ -230,6 +230,13 @@ function status(msg,err=false,cta=null){
   node.innerHTML='<span class="action-notice-icon conversion-icon" aria-hidden="true">'+seoBrandIcon+'</span><div class="action-notice-copy conversion-copy"><strong>'+esc(cta.heading||msg)+'</strong>'+(cta.detail?'<p>'+esc(cta.detail)+'</p>':'')+'</div><a class="button conversion-button" href="'+esc(cta.href)+'">'+esc(cta.label)+' →</a>';
  }else{node.textContent=msg;node.className=err?'notice error':'subtle'}
 }
+function researchCompleteMessage(data){
+ const partial=Object.keys(data.errors||{}).length>0;
+ const message=partial?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.');
+ if(!data.cached_at||!Number.isFinite(Number(data.cached_at)))return message;
+ const date=new Intl.DateTimeFormat(fmtLocale,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(Number(data.cached_at)*1000));
+ return message+' · '+t('Includes saved data from','Incluye datos guardados del')+' '+date;
+}
 function words(s){return s.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]}
 function csvCell(value){const s=String(value??'');return '"'+(/^(?:\s*[=+\-@]|[\t\r\n])/.test(s)?"'"+s:s).replaceAll('"','""')+'"'}
 function trend(hist){if(!Array.isArray(hist)||!hist.length)return '—';const ordered=hist.slice().sort((a,b)=>a.year-b.year||a.month-b.month).slice(-12),max=Math.max(1,...ordered.map(x=>x.search_volume||0));return '<div class="trend" aria-label="'+t('Monthly search trend','Tendencia de búsquedas mensuales')+'">'+ordered.map(x=>'<i title="'+esc(x.year+'-'+String(x.month).padStart(2,'0')+': '+fmt(x.search_volume))+'" style="height:'+Math.max(3,Math.round((x.search_volume||0)/max*30))+'px"></i>').join('')+'</div>'}
@@ -300,6 +307,7 @@ async function expandKeywordReport(data){
   const received=(Array.isArray(page.items)?page.items:[]).slice(0,next.limit);
   if(page.plan)data.plan=page.plan;
   if(page.total!=null)data.total=page.total;
+  if(page.cached_at){data.cached_at=data.cached_at?Math.min(Number(data.cached_at),Number(page.cached_at)):page.cached_at;status(researchCompleteMessage(data));}
   state.offset=next.offset+received.length;
   state.exhausted=received.length<next.limit;
   rows=uniqueKeywordRows([...rows,...received]).slice(0,keywordIdeaLimit(data.plan));
@@ -502,7 +510,7 @@ async function fetchLinksReport(domain,list,offset){
  checkResearchResponse(response,data);
  if(!data.sections?.summary&&data.domain===activeLinksReport?.domain&&activeLinksReport.sections?.summary)data.sections.summary=activeLinksReport.sections.summary;
  activeLinksReport=data;$('domain').value=data.domain;$('list-type').value=list;linksReportView(data);
- status(Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
+ status(researchCompleteMessage(data));
 }
 async function requestLinksPage(domain,list,offset,clicked=null){
  const button=$('submit-tool');if(button.disabled)return;
@@ -713,7 +721,7 @@ async function submit(e){
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    checkResearchResponse(response,data);
    data.country=requestedCountry;data.countryCode=countryCode;data.languageCode=languageCode;data.languageName=languageName;leadFilter='all';leadsView(data);
-   status(Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
+   status(researchCompleteMessage(data));
   }else if(mode==='domain'){
    if(selectedLanguageSource()!=='labs')throw Error(domainUnavailable());
    let target;try{const raw=val('domain');target=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);if(target.username||target.password||target.port||!target.hostname.includes('.'))throw Error()}catch{throw Error(t('Enter a valid domain or website URL.','Ingresa un dominio o URL válida.'))}
@@ -723,7 +731,7 @@ async function submit(e){
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    checkResearchResponse(response,data);
    data.country=requestedCountry;data.languageName=languageName;domainReportView(data);
-   status(Object.keys(data.errors||{}).length?t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.'):t('Research complete.','Consulta completada.'));
+   status(researchCompleteMessage(data));
   }else if(['ideas','volume','difficulty'].includes(mode)){
    const keyword=val('keyword');const min=Number(val('minvol')||0),max=Number(val('maxkd')||100);
    if(mode==='ideas'&&(!Number.isInteger(min)||min<0||!Number.isInteger(max)||max<0||max>100))throw Error(t('Use a nonnegative volume and difficulty from 0 to 100.','Usa volumen no negativo y dificultad de 0 a 100.'));
@@ -736,7 +744,7 @@ async function submit(e){
    const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    checkResearchResponse(response,data);
-   data.country=requestedCountry;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};historySelection='';difficultyFilter='all';if(mode==='ideas'){startKeywordReport(data,request);tableMeta(data);}else{rows=data.items;keywordFocusView(data);}status(t('Research complete.','Consulta completada.'));
+   data.country=requestedCountry;sort={key:mode==='difficulty'?'kd':'volume',dir:mode==='difficulty'?1:-1};historySelection='';difficultyFilter='all';if(mode==='ideas'){startKeywordReport(data,request);tableMeta(data);}else{rows=data.items;keywordFocusView(data);}status(researchCompleteMessage(data));
   }else if(mode==='serp'||mode==='meta'){
    const title=val('page-title'),desc=val('description'),url=val('page-url')?absoluteUrl(val('page-url')):'';
    if(!title&&!desc)throw Error(t('Enter a title or description.','Ingresa título o descripción.'));

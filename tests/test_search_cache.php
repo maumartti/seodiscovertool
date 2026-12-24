@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+$temp=sys_get_temp_dir().'/sdt-search-cache-'.bin2hex(random_bytes(8));mkdir($temp,0700);
+define('SEO_CONFIG',$temp);define('SEO_STATE',$temp);
+register_shutdown_function(function()use($temp){foreach(glob($temp.'/*')?:[] as $f)@unlink($f);@rmdir($temp);});
+require __DIR__.'/../src/search-cache.php';
+function check(bool $ok,string $name): void{if(!$ok){fwrite(STDERR,"FAIL: ".$name.PHP_EOL);exit(1);}}
+$now=time();$key=searchCacheKey(['labs','keyword_ideas',['keywords'=>['seo tools'],'location_code'=>2840],10,0]);
+$key2=searchCacheKey(['labs','keyword_ideas',['keywords'=>['seo tools'],'location_code'=>2858],10,0]);
+check($key!==$key2,'country-specific cache key');
+$data=['ok'=>true,'items'=>[['keyword'=>'seo tools','volume'=>1900]],'total'=>300,'source'=>'labs','cost'=>0.012,'session'=>'private'];
+$packed=searchCachePack('keywords',$data);
+check(is_string($packed)&&searchCacheUnpack('keywords',$packed)===searchCacheClean('keywords',$data),'compressed normalized payload, private metadata stripped');
+check(searchCachePack('keywords',['ok'=>false])===null,'never cache failed provider result');
+check(searchCacheUnpack('keywords','invalid')===null,'corrupt payload rejected');
+$db=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$db->exec('CREATE TABLE search_cache(cache_type TEXT,cache_key TEXT,payload BLOB,stored_bytes INTEGER,stored_at INTEGER,expires_at INTEGER,last_hit_at INTEGER,hits INTEGER,PRIMARY KEY(cache_type,cache_key))');
+check(searchCacheWriteDb($db,'keywords',$key,$data,$now,SEARCH_CACHE_STANDARD_TTL),'write compressed cache');
+$entry=searchCacheReadDb($db,'keywords',$key,SEARCH_CACHE_STANDARD_TTL,$now+20);
+check($entry!==null&&$entry['data']===searchCacheClean('keywords',$data)&&$entry['stored_at']===$now,'fresh data and original timestamp');
+check(searchCacheReadDb($db,'keywords',$key,SEARCH_CACHE_STANDARD_TTL,$now+SEARCH_CACHE_STANDARD_TTL)===null,'stale data not served');
+check((int)$db->query('SELECT hits FROM search_cache')->fetchColumn()===1,'count successful hits only');
+check(searchCacheWriteDb($db,'keywords',$key,$data,$now+10,SEARCH_CACHE_STANDARD_TTL),'refresh same key');
+check((int)$db->query('SELECT COUNT(*) FROM search_cache')->fetchColumn()===1,'latest snapshot per key');
+check((int)$db->query('SELECT hits FROM search_cache')->fetchColumn()===1,'preserve reuse count');
+check(searchCacheWriteDb($db,'keywords',$key2,$data,$now-SEARCH_CACHE_RETENTION-1,SEARCH_CACHE_STANDARD_TTL),'old entry fixture');
+searchCachePrune($db,$now);check((int)$db->query('SELECT COUNT(*) FROM search_cache')->fetchColumn()===1,'prune ninety-day archive');
+searchCachePrune($db,$now,0);check((int)$db->query('SELECT COUNT(*) FROM search_cache')->fetchColumn()===0,'prune under capacity target');
+file_put_contents($temp.'/cache.enabled','yes');
+searchCacheWriteFile('keywords',$key,$data,$now-86400);
+$entry=searchCacheLookup('keywords',$key,SEARCH_CACHE_STANDARD_TTL);
+check($entry!==null&&$entry['stored_at']===$now-86400,'legacy file usable without refetching');
+check(searchCacheDomainTtl('backlinks')===SEARCH_CACHE_LINK_TTL&&searchCacheDomainTtl('history')===SEARCH_CACHE_HISTORY_TTL,'different freshness policies');
+echo "PASS: cache key isolation, compressed storage, expiration, hit counters, retention and old files\n";

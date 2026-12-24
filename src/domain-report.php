@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // The authenticated API dispatcher is the only caller. This file has no standalone entry point.
+require_once __DIR__.'/search-cache.php';
 function normalizeDomain(mixed $value): ?string {
     if (!is_string($value)||strlen($value)>2048) return null;
     $value=trim($value);
@@ -91,13 +92,20 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
     $lock=budgetLock($dir);
     if(!$lock)fail(429,'Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta en unos segundos.','busy');
     $GLOBALS['seoRequestDay']=gmdate('Y-m-d');
-    $cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
-    $sections=[];$pending=[];$errors=[];$cost=0.0;$unknownCost=false;
+    $sections=[];$pending=[];$errors=[];$cost=0.0;$unknownCost=false;$cacheDates=[];
     foreach($jobs as $key=>$job){
-        $path=$dir.'/domain-cache-'.hash('sha256',json_encode(['v1',$job])).'.json';
-        $cached=$cacheEnabled&&is_file($path)&&time()-filemtime($path)<86400?json_decode((string)@file_get_contents($path),true):null;
-        if(is_array($cached)&&isset($cached['section'])&&is_array($cached['section'])) $sections[$key]=$cached['section'];
-        else $pending[$key]=[$job[0],$job[1],$path];
+        $hash=searchCacheKey(['v1',$job]);$ttl=searchCacheDomainTtl($key);
+        $entry=searchCacheLookup('domain',$hash,$ttl);
+        // A higher-tier stored report can serve the free preview without exposing locked rows.
+        if(!$entry&&$free&&in_array($key,['keywords','competitors','backlinks','referrers'],true)&&isset($job[1]['limit'])){
+            $larger=$job;$larger[1]['limit']=match($key){'keywords'=>20,'competitors'=>10,default=>isset($list)?50:5};
+            if($larger[1]['limit']>$job[1]['limit'])$entry=searchCacheLookup('domain',searchCacheKey(['v1',$larger]),$ttl);
+        }
+        if($entry){
+            $sections[$key]=$entry['data']['section'];
+            if(isset($job[1]['limit'])&&is_array($sections[$key]['items']??null))$sections[$key]['items']=array_slice($sections[$key]['items'],0,$job[1]['limit']);
+            $cacheDates[]=$entry['stored_at'];
+        }else $pending[$key]=[$job[0],$job[1],$hash];
     }
     if($pending) {
         $reserve=0.05*count($pending);
@@ -105,7 +113,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
         reserveProviderCharge($ledger,$spent,$reserve);
         // Parallel provider requests keep the complete report responsive.
         $multi=curl_multi_init();$handles=[];
-        foreach($pending as $key=>[$endpoint,$task,$path]){
+        foreach($pending as $key=>[$endpoint,$task,$hash]){
             $ch=curl_init('https://api.dataforseo.com/v3/'.$endpoint.'/live');
             curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>$creds,CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task]),CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
             curl_multi_add_handle($multi,$ch);$handles[$key]=$ch;
@@ -126,10 +134,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
             $result=$data['tasks'][0]['result'][0]??[];
             if(!is_array($result)) $result=[];
             $sections[$key]=domainSection($key,$result,$key==='history'?$historyMonths:($pending[$key][1]['limit']??null));
-            if($cacheEnabled&&$result) {
-                $path=$pending[$key][2];$tmp=$path.'.tmp';
-                if(@file_put_contents($tmp,json_encode(['section'=>$sections[$key]],JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX)!==false) @rename($tmp,$path);
-            }
+            if($result)searchCacheSave('domain',$pending[$key][2],['section'=>$sections[$key]],searchCacheDomainTtl($key));
         }
         curl_multi_close($multi);
         settleCurrentUser($reserve,$accounted);
@@ -137,5 +142,5 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
     }
     if(!$pending)consumeCurrentQuery();
     if(!$sections) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)(reset($errors)?:0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)(reset($errors)?:0).').');
-    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?($free?FREE_LINK_ROWS:50):null]);
+    respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'cached_at'=>$cacheDates?min($cacheDates):null,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?($free?FREE_LINK_ROWS:50):null]);
 }

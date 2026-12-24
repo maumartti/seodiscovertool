@@ -10,11 +10,10 @@ WEBROOT=/var/www/seodiscovertool
 PHP_BIN=$(command -v php8.3 || command -v php || true)
 MYSQL_BIN=$(command -v mariadb || command -v mysql || true)
 [[ -n "$PHP_BIN" && -n "$MYSQL_BIN" ]] || { echo "Falta PHP CLI o el cliente MySQL/MariaDB."; exit 1; }
-"$PHP_BIN" -r 'if(!extension_loaded("pdo_mysql")||!extension_loaded("pdo_sqlite")){fwrite(STDERR,"Instala las extensiones PDO MySQL y SQLite para PHP.\n");exit(1);}'
-for f in database.php auth.php analytics.php account.php api.php; do
+"$PHP_BIN" -r 'if(!extension_loaded("pdo_mysql")||!extension_loaded("pdo_sqlite")||!function_exists("gzencode")){fwrite(STDERR,"Instala las extensiones PDO MySQL, SQLite y zlib para PHP.\n");exit(1);}'
+for f in database.php search-cache.php auth.php analytics.php account.php api.php; do
   cmp -s "src/$f" "$WEBROOT/$f" || { echo "Primero ejecuta bash deploy.sh para publicar esta versión, luego vuelve a ejecutar setup_mysql.sh."; exit 1; }
 done
-[[ ! -e "$CONFIG/database.json" ]] || { echo "La configuración MySQL ya está activa. No se cambió nada."; exit 0; }
 install -d -m 0750 -o root -g www-data "$CONFIG"
 install -d -m 0750 -o www-data -g www-data "$STATE"
 touch "$STATE/database-migration.lock"
@@ -23,7 +22,22 @@ chmod 0660 "$STATE/database-migration.lock"
 # Serialize separate setup invocations, without blocking ordinary site traffic during schema import.
 exec 8>"$CONFIG/mysql-setup.lock"
 flock -n 8 || { echo "Ya se está ejecutando la configuración MySQL."; exit 1; }
-if [[ -e "$CONFIG/database.json" ]]; then echo "MySQL ya está activo."; exit 0; fi
+enable_cache() {
+  local cache_config
+  cache_config=$(mktemp "$CONFIG/.cache-enabled.XXXXXX")
+  printf 'yes\n' > "$cache_config"
+  chown root:www-data "$cache_config"
+  chmod 0640 "$cache_config"
+  mv -f "$cache_config" "$CONFIG/cache.enabled"
+}
+if [[ -e "$CONFIG/database.json" ]]; then
+  echo "MySQL ya está activo. Actualizando las tablas sin modificar cuentas ni registros."
+  "$MYSQL_BIN" --protocol=TCP --host=127.0.0.1 --port=3306 --user=root --password seodiscovertool < database/cache.sql
+  runuser -u www-data -- "$PHP_BIN" tests/check_mysql.php
+  enable_cache
+  echo "Listo: caché SEO MySQL activado, sin borrar datos ni volver a migrar cuentas."
+  exit 0
+fi
 PENDING="$CONFIG/database.pending.json"
 if [[ ! -e "$PENDING" ]]; then
   python3 - "$PENDING" <<'PY'
@@ -62,4 +76,5 @@ chmod 0640 "$CONFIG/database.json"
 chmod 0644 "$STATE/mysql.enabled"
 # Verify the app can connect with its own limited account, rather than root.
 runuser -u www-data -- "$PHP_BIN" tests/check_mysql.php
+enable_cache
 echo "Listo: SEO Discover Tool usa MySQL/MariaDB en 127.0.0.1:3306, base seodiscovertool."
