@@ -84,9 +84,18 @@ function usageTotals(int $id): array {
 function publicAccount(array $user): array {
     $role=roleFor($user);$usage=usageTotals((int)$user['id']);
     $q=accountDb()->prepare('SELECT 1 FROM pro_interest WHERE user_id=?');$q->execute([(int)$user['id']]);$interest=(bool)$q->fetchColumn();
-    return ['name'=>$user['name'],'email'=>$user['email'],'role'=>$role,'verified'=>(bool)$user['verified'],'marketing'=>(bool)$user['marketing'],'pro_requested'=>$interest,
+    $remaining=$role==='admin'?null:max(0,min(100,(int)floor(100*(monthlyAllowanceMicros($role)-$usage['micros'])/monthlyAllowanceMicros($role))));
+    $account=['name'=>$user['name'],'email'=>$user['email'],'role'=>$role,'verified'=>(bool)$user['verified'],'marketing'=>(bool)$user['marketing'],'pro_requested'=>$interest,
        'used_today'=>$usage['queries'],'daily_limit'=>$role==='admin'?null:($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES),
-       'monthly_spend'=>$usage['micros']/1000000,'monthly_limit'=>$role==='admin'?null:($role==='pro'?10:0.50)];
+       'monthly_data_remaining_pct'=>$remaining];
+    // Dollar values are management metrics, never customer-facing API fields.
+    if($role==='admin')$account['monthly_spend']=$usage['micros']/1000000;
+    return $account;
+}
+function monthlyAllowanceMicros(string $role): int {return $role==='pro'?10000000:500000;}
+function publicResearchData(array $data, ?string $role): array {
+    if($role!=='admin')unset($data['cost']);
+    return $data;
 }
 function originAllowed(): bool {
     $origin=$_SERVER['HTTP_ORIGIN']??'';return $origin===SEO_ORIGIN;
@@ -102,7 +111,7 @@ function reserveUserBudget(array $user,float $reserve): bool {
     $role=roleFor($user);$id=(int)$user['id'];$micro=(int)ceil($reserve*1000000);$db=accountDb();$day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');
     // Called only under the shared budget.lock, so concurrent provider calls cannot bypass the cap.
     if($role!=='admin'){
-        $limit=$role==='pro'?10000000:500000;
+        $limit=monthlyAllowanceMicros($role);
         if(usageTotals($id)['micros']+$micro>$limit)return false;
         if($role==='free'){
             $q=$db->prepare('SELECT COALESCE(SUM(free_micros),0) FROM usage WHERE day=?');$q->execute([$day]);
@@ -140,7 +149,7 @@ function reserveCurrentUser(float $reserve): void {
     consumeCurrentQuery();
     if(!reserveUserBudget($GLOBALS['seoUser'],$reserve)){
         refundCurrentQuery();
-        fail(429,'API allowance reached. Cached queries may still be available.','Límite de API alcanzado. Las consultas en caché pueden seguir disponibles.','api_allowance');
+        fail(429,'New-data allowance reached. Saved results may still be available.','Cupo de datos nuevos alcanzado. Es posible que aún puedas consultar resultados guardados.','api_allowance');
     }
 }
 function settleCurrentUser(float $reserve,float $actual): void {settleUserBudget($GLOBALS['seoUser'],$reserve,$actual);}

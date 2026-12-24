@@ -9,10 +9,20 @@ header('X-Content-Type-Options: nosniff');
 function respond(int $status, array $data): never {
     http_response_code($status);
     if(isset($GLOBALS['seoRequestRole']))$data['plan']=$GLOBALS['seoRequestRole'];
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    echo json_encode(publicResearchData($data,$GLOBALS['seoRequestRole']??null), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 function fail(int $status, string $en, string $es, ?string $code=null): never {
+    if(($GLOBALS['seoRequestRole']??null)!=='admin'){
+        if($en==='Daily private beta budget reached. Try tomorrow.'){
+            $en='New-data requests are temporarily limited. Please try again tomorrow.';$es='Las consultas de datos nuevos están temporalmente limitadas. Intenta mañana.';
+        }elseif($status>=500){
+            error_log('SEO research: '.$en);
+            $en='Research is temporarily unavailable. Please try again later.';$es='La consulta no está disponible temporalmente. Intenta más tarde.';
+        }elseif(str_starts_with($en,'Confirm ')){
+            $en='Please submit the request again.';$es='Vuelve a enviar la consulta.';
+        }
+    }
     respond($status, ['ok'=>false,'error'=>$en,'error_es'=>$es,'error_code'=>$code]);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405,'POST required.','Se requiere POST.');

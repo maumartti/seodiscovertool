@@ -64,4 +64,7 @@ vm.runInContext("openUpgrade=reason=>{globalThis.modalReason=reason}",links);
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{ok:false,plan:'free',error_code:'daily_limit',error:'Daily query limit reached.'})",links));
 assert.equal(links.modalReason,'daily_limit');
 links.modalReason=null;assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'admin',error_code:'daily_limit',error:'Daily query limit reached.'})",links));assert.equal(links.modalReason,null);
+for(const c of [domain,links,leads]){assert.doesNotMatch(c.rendered,/Request cost|report-cost|\$0\.0[0-9]+/);}
+const ideas=context('ideas');ideas.data={country,cost:.0132,total:1};ideas.items=[{keyword:'keyword',volume:100,kd:10,cpc:3.25}];
+vm.runInContext('rows=items;tableMeta(data)',ideas);assert.doesNotMatch(ideas.rendered,/Request cost|\$0\.0132/);assert.match(ideas.rendered,/\$3\.25/);
 console.log('PASS: report views, free preview/CSV limits and free-only upgrade notices.');
