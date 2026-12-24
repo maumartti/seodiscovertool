@@ -90,11 +90,11 @@ const trial=context('ideas');trial.location.pathname='/keyword-research-tool/';
 const dialog={open:false,innerHTML:'',setAttribute(){},querySelector(){return {addEventListener(){}}},showModal(){this.open=true}};
 trial.document.createElement=()=>dialog;trial.document.body={append(){}};
 vm.runInContext("openUpgrade('guest_limit')",trial);
-assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/2 free trial searches/);
+assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/2 free trial searches/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.doesNotMatch(dialog.innerHTML,/◈/);
 assert.match(dialog.innerHTML,/Daily searches with a free account/);assert.match(dialog.innerHTML,/register=1/);
 assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
 dialog.open=false;vm.runInContext("openUpgrade('pro_preview')",trial);
-assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
+assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
 
 // Dropdown gating mirrors the server: 10 for guests, 20 for Free, 50/100 for Pro.
 for(const [role,requested,expectedCap,reason] of [
