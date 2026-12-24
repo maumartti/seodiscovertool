@@ -17,10 +17,10 @@
   let selected=-1,points=[],frame=null;
   function draw(){
    if(!host.isConnected){observer?.disconnect();return}
-   const width=Math.max(280,wrap.clientWidth),height=240,dpr=Math.min(2,window.devicePixelRatio||1);
+   const width=Math.max(280,wrap.clientWidth),height=host.classList.contains('traffic-history-chart')?300:240,dpr=Math.min(2,window.devicePixelRatio||1);
    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);canvas.style.width=width+'px';canvas.style.height=height+'px';
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
-   const left=58,right=15,top=24,bottom=40,w=width-left-right,h=height-top-bottom,base=height-bottom;
+   const left=host.classList.contains('traffic-history-chart')?86:58,right=15,top=24,bottom=40,w=width-left-right,h=height-top-bottom,base=height-bottom;
    const max=Math.max(1,...items.map(r=>Number.isFinite(r.value)?r.value:0)),magnitude=10**Math.floor(Math.log10(max)),step=Math.max(1,Math.ceil(max/4/magnitude*2)*magnitude/2),ceiling=Math.max(step*4,max);
    ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle';
    for(let i=0;i<=4;i++){
@@ -39,7 +39,7 @@
      segment.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,3.6,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#2965df';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1});
     }
    }else{
-    for(const [i,p] of points.entries())if(p.valid){const bar=Math.min(32,gap*.66),bh=Math.max(p.r.value===0?0:2,base-p.y);ctx.fillStyle=i<3?'#20a687':i<6?'#4d85ee':'#9abaff';ctx.fillRect(p.x-bar/2,base-bh,bar,bh)}
+    for(const [i,p] of points.entries())if(p.valid){const bar=Math.min(32,gap*.66),bh=Math.max(p.r.value===0?0:2,base-p.y);ctx.fillStyle=i<3?(host.dataset.palette==='rankings'?'#efb82c':'#20a687'):i<6?'#4d85ee':'#9abaff';ctx.fillRect(p.x-bar/2,base-bh,bar,bh)}
    }
    ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#60728c';ctx.textAlign='center';ctx.textBaseline='top';
    points.forEach((p,i)=>{if(width>595||items.length<=6||i%2===0||i===items.length-1)ctx.fillText(String(p.r.label),p.x,base+11,Math.max(gap*1.6,40))});

@@ -226,9 +226,9 @@ function domainHomepage(domain){
  if(!domain)return '—';
  return domainUrl('https://'+domain,domain);
 }
-function reportTable(items,columns,id,locked=''){
+function reportTable(items,columns,id,locked='',defaultSort=null){
  if(!items?.length)return '<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
- return '<div class="tablewrap"><table class="domain-table" data-report-table="'+id+'"><thead><tr>'+columns.map(([label],i)=>'<th><button type="button" class="sortbtn" data-report-sort="'+i+'">'+esc(label)+' ↕</button></th>').join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+columns.map(([label,fn])=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+locked+'</div>';
+ return '<div class="tablewrap"><table class="domain-table" data-report-table="'+id+'"><thead><tr>'+columns.map(([label],i)=>{const active=defaultSort?.index===i,dir=active?defaultSort.dir:null;return '<th'+(active?' aria-sort="'+(dir==='desc'?'descending':'ascending')+'"':'')+'><button type="button" class="sortbtn" data-report-sort="'+i+'"'+(active?' data-dir="'+dir+'"':'')+'>'+esc(label)+(active?(dir==='desc'?' ↓':' ↑'):' ↕')+'</button></th>'}).join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+columns.map(([label,fn])=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+locked+'</div>';
 }
 function domainPanel(key,report,contents,action=''){
  const label=domainSectionLabels()[key],error=report.errors?.[key];
@@ -238,7 +238,7 @@ function rankingChart(organic){
  const bins=[['1','pos_1'],['2–3','pos_2_3'],['4–10','pos_4_10'],['11–20','pos_11_20'],['21–30','pos_21_30'],['31–40','pos_31_40'],['41–50','pos_41_50'],['51–60','pos_51_60'],['61–70','pos_61_70'],['71–80','pos_71_80'],['81–90','pos_81_90'],['91–100','pos_91_100']];
  if(!bins.some(([,key])=>organic[key]!=null))return '<p class="subtle">—</p>';
  const max=Math.max(1,...bins.map(([,key])=>Number(organic[key])||0));
- return '<div data-chart="bar" data-series="'+esc(JSON.stringify(bins.map(([label,key])=>({label,value:organic[key]==null?null:Number(organic[key])}))))+'" aria-label="'+esc(t('Organic position distribution','Distribución de posiciones orgánicas'))+'"><div class="ranking-chart chart-fallback">'+bins.map(([label,key],i)=>{
+ return '<div data-chart="bar" data-palette="rankings" data-series="'+esc(JSON.stringify(bins.map(([label,key])=>({label,value:organic[key]==null?null:Number(organic[key])}))))+'" aria-label="'+esc(t('Organic position distribution','Distribución de posiciones orgánicas'))+'"><div class="ranking-chart chart-fallback">'+bins.map(([label,key],i)=>{
   const value=organic[key],n=Number(value)||0;
   return '<div class="rank-bin"><span>'+domainNumber(value)+'</span><div class="rank-track"><i class="'+(i<3?'top-rank':'')+'" style="height:'+Math.min(100,Math.max(0,n/max*100))+'%"></i></div><small>'+label+'</small></div>';
  }).join('')+'</div></div>';
@@ -275,11 +275,13 @@ function competitorBubbleChart(rows,domain,labels){
  const ticks=max=>[0,...Array.from({length:Math.floor(Math.log10(max))+1},(_,i)=>10**i)];
  const compact=new Intl.NumberFormat(fmtLocale,{notation:'compact',maximumFractionDigits:1});
  const palette=['#3b82f6','#0ea78e','#8a63d2','#ec9967','#d45891','#1596b7','#7a9e38','#ce6a44','#6a83bd','#bf7ad5'];
- points.forEach((p,i)=>{p.id=i;p.own=p.name.toLowerCase()===String(domain).toLowerCase();p.color=p.own?'#235de4':palette[(i+1)%palette.length];p.radius=p.size===0?3:Math.max(4,29*Math.sqrt(p.size/maxSize));p.detail=p.name+' · '+labels.organic+': '+fmt(p.x)+' · '+labels.traffic+': '+fmt(p.y)+' · '+labels.shared+': '+fmt(p.size)});
+ points.forEach((p,i)=>{p.id=i;p.own=p.name.toLowerCase().replace(/^www\./,'')===String(domain).toLowerCase().replace(/^www\./,'');p.color=p.own?'#235de4':palette[(i+1)%palette.length];p.radius=p.size===0?3:Math.max(4,29*Math.sqrt(p.size/maxSize));p.detail=p.name+' · '+labels.organic+': '+fmt(p.x)+' · '+labels.traffic+': '+fmt(p.y)+' · '+labels.shared+': '+fmt(p.size)});
  const grids=ticks(xMax).map(v=>'<line x1="'+px(v)+'" y1="'+T+'" x2="'+px(v)+'" y2="'+(H-B)+'" class="bubble-grid"/><text x="'+px(v)+'" y="'+(H-B+19)+'" text-anchor="middle">'+esc(compact.format(v))+'</text>').join('')+ticks(yMax).map(v=>'<line x1="'+L+'" y1="'+py(v)+'" x2="'+(W-R)+'" y2="'+py(v)+'" class="bubble-grid"/><text x="'+(L-10)+'" y="'+(py(v)+4)+'" text-anchor="end">'+esc(compact.format(v))+'</text>').join('');
- const circles=points.slice().sort((a,b)=>b.radius-a.radius).map(p=>'<circle class="bubble-point'+(p.own?' bubble-own':'')+'" data-bubble="'+p.id+'" data-detail="'+esc(p.detail)+'" aria-label="'+esc(p.detail)+'" tabindex="0" cx="'+px(p.x)+'" cy="'+py(p.y)+'" r="'+p.radius+'" fill="'+p.color+'" stroke="'+p.color+'"><title>'+esc(p.detail)+'</title></circle>').join('');
+ const circles=points.slice().sort((a,b)=>Number(a.own)-Number(b.own)||b.radius-a.radius).map(p=>'<circle class="bubble-point'+(p.own?' bubble-own':'')+'" data-bubble="'+p.id+'" data-detail="'+esc(p.detail)+'" aria-label="'+esc(p.detail)+'" tabindex="0" cx="'+px(p.x)+'" cy="'+py(p.y)+'" r="'+p.radius+'" fill="'+p.color+'" stroke="'+p.color+'"><title>'+esc(p.detail)+'</title></circle>').join('');
+ const target=points.find(p=>p.own);
+ const targetLabel=target?(()=>{const name=target.name.length>65?target.name.slice(0,62)+'…':target.name,half=Math.min((W-16)/2,name.length*4+8);return '<text class="bubble-target-label" x="'+Math.max(half,Math.min(W-half,px(target.x)))+'" y="'+Math.max(14,py(target.y)-target.radius-8)+'" text-anchor="middle">'+esc(name)+'</text>'})():'';
  const legend=points.map(p=>'<button type="button" class="bubble-legend-item'+(p.own?' own-domain':'')+'" data-bubble="'+p.id+'" data-detail="'+esc(p.detail)+'" aria-label="'+esc(p.detail)+'"><span style="--bubble-color:'+p.color+'" class="bubble-swatch"></span>'+esc(p.name)+'</button>').join('');
- return '<div class="competitor-bubble-chart"><div class="bubble-heading"><div><h4>'+esc(title)+'</h4><p class="subtle">'+esc(sizeLabel)+' · '+esc(scaleLabel)+'</p></div></div><div class="bubble-plot-scroll"><svg class="bubble-plot" viewBox="0 0 '+W+' '+H+'" role="group" aria-label="'+esc(title)+'"><rect class="bubble-plot-bg" x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(H-T-B)+'" rx="9"/><g class="bubble-ticks">'+grids+'</g><path class="bubble-axis" d="M'+px(0)+' '+T+'V'+py(0)+'H'+(W-R)+'"/><text class="bubble-axis-label" x="'+((L+W-R)/2)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(labels.organic)+'</text><text class="bubble-axis-label" x="15" y="'+((T+H-B)/2)+'" text-anchor="middle" transform="rotate(-90 15 '+((T+H-B)/2)+')">'+esc(labels.traffic)+'</text>'+circles+'</svg></div><div class="bubble-legend">'+legend+'</div><div class="bubble-detail" role="status" aria-live="polite">'+esc(t('Hover over a bubble to compare metrics.','Pasa el cursor sobre una burbuja para comparar métricas.'))+'</div></div>';
+ return '<div class="competitor-bubble-chart"><div class="bubble-heading"><div><h4>'+esc(title)+'</h4><p class="subtle">'+esc(sizeLabel)+' · '+esc(scaleLabel)+'</p></div></div><div class="bubble-plot-scroll"><svg class="bubble-plot" viewBox="0 0 '+W+' '+H+'" role="group" aria-label="'+esc(title)+'"><rect class="bubble-plot-bg" x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(H-T-B)+'" rx="9"/><g class="bubble-ticks">'+grids+'</g><path class="bubble-axis" d="M'+px(0)+' '+T+'V'+py(0)+'H'+(W-R)+'"/><text class="bubble-axis-label" x="'+((L+W-R)/2)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(labels.organic)+'</text><text class="bubble-axis-label" x="15" y="'+((T+H-B)/2)+'" text-anchor="middle" transform="rotate(-90 15 '+((T+H-B)/2)+')">'+esc(labels.traffic)+'</text>'+circles+targetLabel+'</svg></div><div class="bubble-legend">'+legend+'</div><div class="bubble-detail" role="status" aria-live="polite">'+esc(t('Hover over a bubble to compare metrics.','Pasa el cursor sobre una burbuja para comparar métricas.'))+'</div></div>';
 }
 function bindBubbleCharts(root){
  root.querySelectorAll('.competitor-bubble-chart').forEach(chart=>{
@@ -291,6 +293,27 @@ function bindBubbleCharts(root){
  });
 }
 
+function sortCompetitors(rows){
+ const traffic=r=>r.traffic!=null&&r.traffic!==''&&Number.isFinite(Number(r.traffic))?Number(r.traffic):null;
+ return rows.slice().sort((a,b)=>{const x=traffic(a),y=traffic(b);return x===null?(y===null?0:1):y===null?-1:y-x});
+}
+function trafficHistorySeries(report){
+ const months=new Map();
+ for(const item of report.sections?.history?.items||[]){
+  const year=Number(item.year),month=Number(item.month);
+  if(!Number.isInteger(year)||year<2020||year>2100||!Number.isInteger(month)||month<1||month>12)continue;
+  const value=item.traffic!=null&&item.traffic!==''&&Number.isFinite(Number(item.traffic))&&Number(item.traffic)>=0?Number(item.traffic):null;
+  months.set(year*12+month-1,value);
+ }
+ if(!months.size)return [];
+ const keys=Array.from(months.keys()).sort((a,b)=>a-b),end=keys.at(-1),start=Math.max(keys[0],end-(isFreePlan(report)?2:11));
+ const fmtMonth=new Intl.DateTimeFormat(fmtLocale,{month:'short',year:'2-digit',timeZone:'UTC'});
+ return Array.from({length:end-start+1},(_,i)=>{const n=start+i,date=new Date(Date.UTC(Math.floor(n/12),n%12,1));return {label:fmtMonth.format(date),value:months.get(n)??null}});
+}
+function trafficHistoryPanel(series){
+ const title=t('Organic traffic history','Histórico de tráfico orgánico'),label=t('Estimated organic visits / month','Visitas orgánicas estimadas / mes');
+ return '<section class="report-panel traffic-history-panel"><h3>'+esc(title)+'</h3><p class="subtle">'+esc(label)+'</p>'+(series.some(p=>p.value!==null)?'<div class="traffic-history-chart" data-chart="line" data-series="'+esc(JSON.stringify(series))+'" aria-label="'+esc(title+' · '+label)+'"><div class="chart-fallback traffic-history-fallback">'+series.map(p=>'<span>'+esc(p.label)+': <strong>'+domainNumber(p.value)+'</strong></span>').join('')+'</div></div>':'<p class="subtle">'+esc(t('Historical traffic data is unavailable for this market.','No hay datos históricos de tráfico disponibles para este mercado.'))+'</p>')+'</section>';
+}
 function domainReportView(report){
  const s=report.sections||{},o=s.overview?.organic||{},p=s.overview?.paid||{},b=s.summary||{};
  const labels=domainLabels();
@@ -299,12 +322,13 @@ function domainReportView(report){
  const csvKeys={keywords:['keyword','position','volume','kd','traffic','url'],backlinks:['url_from','url_to','anchor','domain_from_rank','dofollow','backlink_spam_score','first_seen'],referrers:['domain','backlinks','rank','first_seen'],competitors:['domain','intersections','keywords','traffic']};
  const tablePanels=['keywords','competitors','backlinks','referrers'].map(key=>{
    const columns=cols[key],preview=['backlinks','referrers'].includes(key);
-   const cap=preview?5:isFreePlan(report)?(key==='keywords'?5:3):Infinity;const rows=(s[key]?.items||[]).slice(0,cap);csvRows.push([], [domainSectionLabels()[key]],columns.map(c=>c[0]),...rows.map(r=>csvKeys[key].map(k=>r[k])));
-   return domainPanel(key,report,'<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(rows.length)+(s[key]?.total!=null?' / '+fmt(s[key].total):'')+'</p>'+(key==='competitors'?competitorBubbleChart(rows,report.domain,labels):'')+reportTable(rows,columns,key,isFreePlan(report)&&s[key]&&(rows.length>=cap||Number(s[key].total)>rows.length)?previewUpsell(rows.length,s[key].total,columns.length):''),isFreePlan(report)?'':preview?'<div class="report-actions"><a class="button secondary small" href="'+esc(linkReportHref(report.domain,key))+'" target="_blank" rel="noopener noreferrer">'+esc(key==='backlinks'?t('View all backlinks','Ver todos los backlinks'):t('View all referring domains','Ver todos los dominios referentes'))+' →</a></div>':'');
+   const cap=preview?5:isFreePlan(report)?(key==='keywords'?5:3):Infinity;const visible=(s[key]?.items||[]).slice(0,cap),rows=key==='competitors'?sortCompetitors(visible):visible;csvRows.push([], [domainSectionLabels()[key]],columns.map(c=>c[0]),...rows.map(r=>csvKeys[key].map(k=>r[k])));
+   return domainPanel(key,report,'<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(rows.length)+(s[key]?.total!=null?' / '+fmt(s[key].total):'')+'</p>'+(key==='competitors'?competitorBubbleChart(rows,report.domain,labels):'')+reportTable(rows,columns,key,isFreePlan(report)&&s[key]&&(rows.length>=cap||Number(s[key].total)>rows.length)?previewUpsell(rows.length,s[key].total,columns.length):'',key==='competitors'?{index:3,dir:'desc'}:null),isFreePlan(report)?'':preview?'<div class="report-actions"><a class="button secondary small" href="'+esc(linkReportHref(report.domain,key))+'" target="_blank" rel="noopener noreferrer">'+esc(key==='backlinks'?t('View all backlinks','Ver todos los backlinks'):t('View all referring domains','Ver todos los dominios referentes'))+' →</a></div>':'');
  }).join('');
+ const history=trafficHistorySeries(report);if(history.length)csvRows.push([],[t('Organic traffic history','Histórico de tráfico orgánico')],[t('Month','Mes'),labels.traffic],...history.map(p=>[p.label,p.value]));
  const html='<div class="report-intro"><div><h2>'+esc(report.domain)+'</h2><p class="subtle">'+esc(t('Search market','Mercado de búsqueda'))+': '+esc(report.country?.name)+' · '+esc(report.languageName||'')+'</p></div></div>'+
  '<div class="metrics domain-metrics">'+countryMetric(report.country)+scoreMetric(labels.authority,b.rank,'authority',t('DataForSEO link authority, not Moz DA or Ahrefs DR.','Autoridad de enlaces de DataForSEO, no DA de Moz ni DR de Ahrefs.'))+domainMetric(labels.traffic,domainNumber(o.etv),'','chart')+domainMetric(labels.organic,domainNumber(o.count),'','keywords')+domainMetric(labels.backlinks,domainNumber(b.backlinks),'','link')+domainMetric(labels.referring,domainNumber(b.referring_domains),'','globe')+scoreMetric(labels.spam,b.backlinks_spam_score,'spam')+domainMetric(labels.paid,domainNumber(p.etv),'','paid')+'</div>'+
- '<div class="report-columns">'+domainPanel('overview',report,'<p class="subtle">'+t('Organic position distribution','Distribución de posiciones orgánicas')+'</p>'+rankingChart(o)+'<div class="metrics report-changes">'+domainMetric(t('New rankings','Nuevos rankings'),domainNumber(o.is_new),'','up')+domainMetric(t('Improved rankings','Rankings mejorados'),domainNumber(o.is_up),'','up')+domainMetric(t('Lost rankings','Rankings perdidos'),domainNumber(o.is_lost),'','down')+domainMetric(t('Declined rankings','Rankings empeorados'),domainNumber(o.is_down),'','down')+'</div>')+
+ trafficHistoryPanel(history)+'<div class="report-columns">'+domainPanel('overview',report,'<p class="subtle">'+t('Organic position distribution','Distribución de posiciones orgánicas')+'</p>'+rankingChart(o)+'<div class="metrics report-changes">'+domainMetric(t('New rankings','Nuevos rankings'),domainNumber(o.is_new),'','up')+domainMetric(t('Improved rankings','Rankings mejorados'),domainNumber(o.is_up),'','up')+domainMetric(t('Lost rankings','Rankings perdidos'),domainNumber(o.is_lost),'','down')+domainMetric(t('Declined rankings','Rankings empeorados'),domainNumber(o.is_down),'','down')+'</div>')+
  domainPanel('summary',report,'<div class="metrics report-changes">'+domainMetric(t('Referring pages','Páginas referentes'),domainNumber(b.referring_pages),'','link')+domainMetric(t('Referring IPs','IP referentes'),domainNumber(b.referring_ips))+domainMetric(t('Broken backlinks','Backlinks rotos'),domainNumber(b.broken_backlinks))+scoreMetric(t('Domain spam score','Spam Score del dominio'),b.target_spam_score,'spam')+domainMetric(t('Crawled pages','Páginas rastreadas'),domainNumber(b.crawled_pages))+domainMetric(t('Broken pages','Páginas rotas'),domainNumber(b.broken_pages))+'</div>')+'</div>'+tablePanels+'<p class="subtle">'+t('Source: DataForSEO. Search traffic and rankings are estimates for the selected market; link metrics are global. A dash means unavailable, not zero.','Fuente: DataForSEO. Tráfico y posiciones son estimaciones del mercado seleccionado; los enlaces son globales. Un guion significa no disponible, no cero.')+'</p>';
  show(html,csvRows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'domain-report.csv');
  bindReportSorting();
@@ -312,8 +336,8 @@ function domainReportView(report){
 function bindReportSorting(){
  $('result-content').querySelectorAll('[data-report-sort]').forEach(button=>button.addEventListener('click',()=>{
    const table=button.closest('table'),body=table.tBodies[0],index=Number(button.dataset.reportSort),dir=button.dataset.dir==='asc'?'desc':'asc';
-   table.querySelectorAll('[data-report-sort]').forEach(b=>{b.textContent=b.textContent.replace(/ [↑↓↕]$/,' ↕');delete b.dataset.dir});
-   button.dataset.dir=dir;button.textContent=button.textContent.replace(/ ↕$/,dir==='asc'?' ↑':' ↓');
+   table.querySelectorAll('[data-report-sort]').forEach(b=>{b.textContent=b.textContent.replace(/ [↑↓↕]$/,' ↕');delete b.dataset.dir;b.closest('th').removeAttribute('aria-sort')});
+   button.dataset.dir=dir;button.closest('th').setAttribute('aria-sort',dir==='asc'?'ascending':'descending');button.textContent=button.textContent.replace(/ ↕$/,dir==='asc'?' ↑':' ↓');
    const numeric=x=>Number(x.replaceAll(fmtLocale==='en-US'?',':'.','').replace(/\s/g,''));
    Array.from(body.rows).sort((a,b)=>{const av=a.cells[index].textContent.trim(),bv=b.cells[index].textContent.trim(),an=numeric(av),bn=numeric(bv);if(av==='—')return bv==='—'?0:1;if(bv==='—')return -1;return (dir==='asc'?1:-1)*(Number.isFinite(an)&&Number.isFinite(bn)&&av&&bv?an-bn:av.localeCompare(bv,fmtLocale))}).forEach(r=>body.appendChild(r));
  }));

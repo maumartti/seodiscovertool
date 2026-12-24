@@ -22,6 +22,19 @@ function domainSection(string $key,array $result,?int $limit=null): array {
         $fields=['count','etv','estimated_paid_traffic_cost','pos_1','pos_2_3','pos_4_10','pos_11_20','pos_21_30','pos_31_40','pos_41_50','pos_51_60','pos_61_70','pos_71_80','pos_81_90','pos_91_100','is_new','is_up','is_down','is_lost'];
         return ['organic'=>domainFields($metrics['organic']??[],$fields),'paid'=>domainFields($metrics['paid']??[],$fields)];
     }
+    if($key==='history') {
+        $months=[];
+        foreach($items as $item){
+            if(!is_array($item)) continue;
+            $year=filter_var($item['year']??null,FILTER_VALIDATE_INT);
+            $month=filter_var($item['month']??null,FILTER_VALIDATE_INT);
+            if($year===false||$year<2020||$year>2100||$month===false||$month<1||$month>12) continue;
+            $traffic=$item['metrics']['organic']['etv']??null;
+            $months[$year*12+$month]=['year'=>$year,'month'=>$month,'traffic'=>is_numeric($traffic)&&is_finite((float)$traffic)&&(float)$traffic>=0?(float)$traffic:null];
+        }
+        ksort($months,SORT_NUMERIC);
+        return ['items'=>array_slice(array_values($months),-($limit??12))];
+    }
     if($key==='summary') {
         $out=domainFields($result,['rank','backlinks','referring_domains','referring_main_domains','referring_ips','referring_pages','broken_backlinks','broken_pages','backlinks_spam_score','crawled_pages','first_seen','referring_links_types','referring_links_flags']);
         $out['target_spam_score']=$result['info']['target_spam_score']??null;
@@ -60,6 +73,11 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
         'referrers'=>['backlinks/referring_domains',$links+['limit'=>5,'order_by'=>['backlinks,desc']]],
         'competitors'=>['dataforseo_labs/google/competitors_domain',$market+['limit'=>($free?FREE_COMPETITORS:10)]],
     ];
+    $historyMonths=$free?3:12;
+    if(($in['mode']??null)!=='links'){
+        $monthStart=new DateTimeImmutable('first day of this month',new DateTimeZone('UTC'));
+        $jobs['history']=['dataforseo_labs/google/historical_rank_overview',$market+['date_from'=>$monthStart->modify('-'.$historyMonths.' months')->format('Y-m-d'),'date_to'=>$monthStart->modify('-1 day')->format('Y-m-d'),'correlate'=>true]];
+    }
     if(($in['mode']??null)==='links') {
         $list=$in['list_type']??'backlinks';
         $offset=$in['offset']??0;
@@ -113,7 +131,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
             }
             $result=$data['tasks'][0]['result'][0]??[];
             if(!is_array($result)) $result=[];
-            $sections[$key]=domainSection($key,$result,$pending[$key][1]['limit']??null);
+            $sections[$key]=domainSection($key,$result,$key==='history'?$historyMonths:($pending[$key][1]['limit']??null));
             if($cacheEnabled&&$result) {
                 $path=$pending[$key][2];$tmp=$path.'.tmp';
                 if(@file_put_contents($tmp,json_encode(['section'=>$sections[$key]],JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX)!==false) @rename($tmp,$path);
