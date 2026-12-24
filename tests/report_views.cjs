@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('src/app.js','utf8');
-function context(mode){
+function context(mode,lang='en',translations={}){
  const node={querySelectorAll:()=>[],addEventListener:()=>{}};
- const document={documentElement:{lang:'en'},getElementById:id=>id==='result-content'?node:null,querySelector:s=>s==='[data-tool]'?{dataset:{tool:mode}}:null};
- const ctx=vm.createContext({document,location:{search:''},console,URL,URLSearchParams,SEO_FLAGS:['us','uy']});
+ const document={documentElement:{lang},getElementById:id=>id==='result-content'?node:null,querySelector:s=>s==='[data-tool]'?{dataset:{tool:mode}}:null};
+ const ctx=vm.createContext({document,location:{search:''},console,URL,URLSearchParams,SEO_FLAGS:['us','uy'],SEO_TRANSLATIONS:translations});
  vm.runInContext(source.replace("if(mode==='domain'){\n const params=new URLSearchParams(location.search);","if(false){\n const params=new URLSearchParams(location.search);"),ctx);
  vm.runInContext('globalThis.actualShow=show;show=(html,text,file)=>{globalThis.rendered=html;globalThis.exportText=text;globalThis.exportName=file};',ctx);
  return ctx;
@@ -105,6 +105,10 @@ assert.match(vm.runInContext("leadWhatsApp({phone:'099 123 456'},{iso:'UY'})",le
 assert.match(vm.runInContext("leadWhatsApp({phone:'998 123 4567'},{iso:'MX'})",leads),/wa.me\/529981234567/);
 assert.match(vm.runInContext("leadWhatsApp({phone:'0012025550123'},{iso:'UY'})",leads),/wa.me\/12025550123/);
 assert.doesNotMatch(vm.runInContext("leadWhatsApp({phone:'12345'},{iso:'UY'})",leads),/href=/);
+for(const lang of ['en','es','de','fr','it','pt']){
+ const translated=context('leads',lang,{'Try WhatsApp':'Translated label'});
+ assert.match(vm.runInContext("leadWhatsApp({phone:'+12025550123'},{iso:'US'})",translated),/<\/span>Try WhatsApp<\/a>/);
+}
 leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
 vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
 assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,2);

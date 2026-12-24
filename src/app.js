@@ -459,7 +459,7 @@ function leadPhone(r,country){
 function leadWhatsApp(r,country){
  const {phone,international}=leadPhoneParts(r.phone,country);
  if(!phone)return '—';
- const label='<span class="whatsapp-icon" aria-hidden="true"></span>'+esc(t('Try WhatsApp','Probar WhatsApp'));
+ const label='<span class="whatsapp-icon" aria-hidden="true"></span>Try WhatsApp';
  const note=esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'));
  return international?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+note+'">'+label+'</a>':'<span class="whatsapp-link whatsapp-unavailable" title="'+esc(t('International phone number unavailable','Número internacional no disponible'))+'">'+label+'</span>';
 }
