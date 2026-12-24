@@ -1,0 +1,28 @@
+{
+  "domain": "heiwork.com",
+  "market": "Uruguay",
+  "language": "Spanish",
+  "captured_at": "2026-12-24",
+  "source": "screenshot",
+  "sections": {
+    "overview": {
+      "organic": {"etv": 294, "count": 658},
+      "paid": {"etv": 0}
+    },
+    "summary": {"rank": 32, "backlinks": 668, "referring_domains": 179, "backlinks_spam_score": 7},
+    "keywords": {"items": []},
+    "competitors": {"items": [
+      {"domain": "instagram.com", "intersections": 508, "keywords": 368499, "traffic": 7338367},
+      {"domain": "wikipedia.org", "intersections": 258, "keywords": 192436, "traffic": 5915648},
+      {"domain": "facebook.com", "intersections": 588, "keywords": 402578, "traffic": 4002449},
+      {"domain": "youtube.com", "intersections": 517, "keywords": 372993, "traffic": 2681861}
+    ]},
+    "backlinks": {"items": [
+      {"url_from": "https://rejectfreetrade.com/united-states-see…"},
+      {"url_from": "https://autos-uy.neocities.org/"},
+      {"url_from": "https://www.granitereport.com/title-new-ham…"},
+      {"url_from": "https://www.granitereport.com/federal-judge…"}
+    ]},
+    "referrers": {"items": []}
+  }
+}

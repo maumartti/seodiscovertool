@@ -13,9 +13,9 @@ const assert=require('node:assert/strict');
   await page.goto(base+'/'+slug+'/');
   const panel=page.locator('#example-results');
   assert.equal(await panel.isVisible(),true,slug);
-  assert.equal(await panel.locator('tbody tr').count(),10,slug);
+  if(slug==='domain-overview'){assert.ok([8,16].includes(await panel.locator('tbody tr').count()),slug);assert.equal(await panel.locator('a').count(),0)}else assert.equal(await panel.locator('tbody tr').count(),10,slug);
   assert.equal(await panel.getAttribute('lang'),'en',slug);
-  assert.match(await panel.innerText(),/Illustrative data only/);
+  assert.match(await panel.innerText(),slug==='domain-overview'?/Saved real-domain snapshot/:/Illustrative data only/);
   assert.equal(await page.locator('#results').isHidden(),true);
  }
  assert.equal(researchCalls,0,'Opening demo pages must not call research API');

@@ -56,7 +56,7 @@ function domainSection(string $key,array $result,?int $limit=null): array {
     }
     return ['total'=>$result['total_count']??null,'items'=>$rows];
 }
-function domainReport(array $in,?int $country,?string $language,string $creds): never {
+function domainReport(array $in,?int $country,?string $language,string $creds,bool $snapshotOnly=false): never {
     $domain=normalizeDomain($in['domain']??null);
     if($domain===null) fail(400,'Enter a valid domain or website URL.','Ingresa un dominio o URL válida.');
     $dir='/var/lib/seodiscovertool';
@@ -74,7 +74,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds): 
         'competitors'=>['dataforseo_labs/google/competitors_domain',$market+['limit'=>($free?FREE_COMPETITORS:10)]],
     ];
     $historyMonths=$free?3:12;
-    if(($in['mode']??null)!=='links'){
+    if(!$snapshotOnly&&($in['mode']??null)!=='links'){
         $monthStart=new DateTimeImmutable('first day of this month',new DateTimeZone('UTC'));
         $jobs['history']=['dataforseo_labs/google/historical_rank_overview',$market+['date_from'=>$monthStart->modify('-'.$historyMonths.' months')->format('Y-m-d'),'date_to'=>$monthStart->modify('-1 day')->format('Y-m-d'),'correlate'=>true]];
     }

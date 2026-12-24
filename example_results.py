@@ -1,6 +1,8 @@
 """Static English-only demo panels. No provider calls or account data."""
 from html import escape as h
 from dataclasses import dataclass
+from pathlib import Path
+import json, os, math
 
 @dataclass(frozen=True)
 class Html:
@@ -23,8 +25,10 @@ def sparkline(index, volume):
     return Html('<span class="trend demo-trend" aria-label="Illustrative monthly trend">' +
                 ''.join(f'<i style="height:{height}px"></i>' for height in heights) + '</span>')
 
-def table(columns, rows):
-    assert len(rows) == 10 and all(len(row) == len(columns) for row in rows)
+def table(columns, rows, limit=10):
+    assert len(rows) <= limit and all(len(row) == len(columns) for row in rows)
+    if not rows:
+        return '<p class="demo-caption">No saved rows are available for this section yet.</p>' 
     return '<div class="tablewrap"><table class="demo-table"><thead><tr>' + ''.join(
         f'<th scope="col">{h(label)}</th>' for label in columns) + '</tr></thead><tbody>' + ''.join(
         '<tr>' + ''.join(f'<td>{cell(value)}</td>' for value in row) + '</tr>' for row in rows
@@ -64,6 +68,76 @@ PAGES = [
 ]
 DEMO_DOMAIN = 'taskflow.example'
 
+def load_heiwork_snapshot():
+    bundled = Path(__file__).resolve().parent / 'data' / 'heiwork-demo.json'
+    configured = os.environ.get('SEO_HEIWORK_DEMO_FILE')
+    source = Path(configured) if configured and Path(configured).is_file() else bundled
+    snapshot = json.loads(source.read_text(encoding='utf-8'))
+    if snapshot.get('domain') != 'heiwork.com' or not isinstance(snapshot.get('sections'), dict):
+        raise ValueError('Invalid Heiwork demo snapshot')
+    return snapshot
+
+def display_number(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        return num(math.floor(value + 0.5))
+    return '—'
+
+def display_text(value):
+    return str(value) if value is not None and value != '' else '—'
+
+def plain_url(value):
+    # URLs are visible text, not links. Do not include credentials or query fragments.
+    text = display_text(value)
+    if text == '—':
+        return text
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(text)
+        if parsed.username or parsed.password:
+            return '—'
+    except ValueError:
+        return '—'
+    text = text.split('#', 1)[0].split('?', 1)[0]
+    return Html(f'<span class="demo-url">{h(text[:180] + ("…" if len(text)>180 else ""))}</span>')
+
+def demo_score(label, value, spam=False):
+    valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0<=value<=100
+    score = value if valid else 0
+    color = ('#169d76' if score<=20 else '#d5982c' if score<=50 else '#db5259') if spam else '#6755d9'
+    return f'<div class="metric metric-score"><small>{h(label)}</small><div class="score-gauge" style="--gauge-progress:{score}%;--gauge-color:{color if valid else "#cbd5e1"}" role="img" aria-label="{h(label+": "+display_number(value))}"><div class="score-gauge-center"><strong>{display_number(value)}</strong><span aria-hidden="true">/ 100</span></div></div></div>'
+
+def heiwork_panel(snapshot):
+    sections = snapshot['sections']
+    overview = sections.get('overview') or {}
+    organic, paid, summary = overview.get('organic') or {}, overview.get('paid') or {}, sections.get('summary') or {}
+    def metric(label, value):
+        return f'<div class="metric"><small>{h(label)}</small><strong>{h(display_number(value))}</strong></div>'
+    country = '<div class="metric metric-country"><small>Uruguay</small><span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/uy.svg" width="64" height="48" alt="Uruguay"></span></div>'
+    html = '<div class="demo-domain-intro"><h3>heiwork.com</h3><p class="subtle">Uruguay · Spanish · Snapshot saved '+h(display_text(snapshot.get('captured_at')))+' · Link data worldwide</p></div>'
+    html += '<div class="metrics domain-metrics demo-metrics">'+country+demo_score('Domain Rank (0–100)', summary.get('rank'))+metric('Estimated organic visits / month',organic.get('etv'))+metric('Organic keywords',organic.get('count'))+metric('Backlinks',summary.get('backlinks'))+metric('Referring domains',summary.get('referring_domains'))+demo_score('Backlink spam score',summary.get('backlinks_spam_score'),True)+metric('Estimated paid visits / month',paid.get('etv'))+'</div>'
+    def items(key):
+        rows = [row for row in (sections.get(key) or {}).get('items', []) if isinstance(row, dict)]
+        if key=='competitors':
+            rows.sort(key=lambda row:row.get('traffic') if isinstance(row.get('traffic'),(int,float)) else -1, reverse=True)
+        return rows[:4]
+    def diff(value):
+        return kd(value) if isinstance(value,(int,float)) and 0<=value<=100 else '—'
+    tables = [
+        ('Top organic keywords', ['Keyword','Position','Volume','KD','Estimated visits / month','Ranking URL'],
+            [(display_text(r.get('keyword')),display_number(r.get('position')),display_number(r.get('volume')),diff(r.get('kd')),display_number(r.get('traffic')),plain_url(r.get('url'))) for r in items('keywords')]),
+        ('Search competitors', ['Domain','Shared keywords','Organic keywords','Estimated organic visits / month'],
+            [(plain_url(r.get('domain')),display_number(r.get('intersections')),display_number(r.get('keywords')),display_number(r.get('traffic'))) for r in items('competitors')]),
+        ('Top backlinks — global', ['Source URL','Target URL','Anchor text','Source domain rank','Link attribute','Spam score','First seen'],
+            [(plain_url(r.get('url_from')),plain_url(r.get('url_to')),display_text(r.get('anchor')),display_number(r.get('domain_from_rank')),
+              pill('Follow','green') if r.get('dofollow') is True else pill('Nofollow') if r.get('dofollow') is False else '—',
+              display_number(r.get('backlink_spam_score')),display_text(r.get('first_seen'))[:10]) for r in items('backlinks')]),
+        ('Referring domains — global', ['Domain','Backlinks','Link contribution (0–100)','First seen'],
+            [(plain_url(r.get('domain')),display_number(r.get('backlinks')),display_number(r.get('rank')),display_text(r.get('first_seen'))[:10]) for r in items('referrers')]),
+    ]
+    for title,columns,rows in tables:
+        html += '<div class="demo-report-section"><h3>'+h(title)+'</h3>'+table(columns,rows,limit=4)+'</div>'
+    return html
+
 def panel_contents(mode):
     if mode == 'ideas':
         return table(['Keyword', 'Volume', 'KD', 'CPC', 'Ads competition', 'Intent', 'Trend'], [
@@ -80,10 +154,7 @@ def panel_contents(mode):
             [(word, kd(diff), Html(f'<span class="kd-meter" aria-label="KD {diff}"><i class="{"low" if diff<=20 else "medium" if diff<=50 else "high"}" style="width:{diff}%"></i></span>'), num(vol), intent)
              for word, vol, diff, _cpc, _ads, intent in sorted(KEYWORDS, key=lambda row: row[2])])
     if mode == 'domain':
-        return metrics([('Domain', DEMO_DOMAIN), ('Domain Rank (0–100)', '42'), ('Estimated organic visits / month', '12,840'), ('Organic keywords', '3,482')]) + '<h3>Top organic keywords</h3>' + table(
-            ['Keyword', 'Position', 'Volume', 'KD', 'Estimated visits / month', 'Ranking URL'],
-            [(word, i+1, num(vol), kd(diff), num(round(vol*(.24-i*.02))), f'{DEMO_DOMAIN}{PAGES[i][0]}')
-             for i, (word, vol, diff, *_rest) in enumerate(KEYWORDS)])
+        return heiwork_panel(load_heiwork_snapshot())
     if mode == 'links':
         sources = ['growthdesk','workflowweekly','teamstack','plannerhub','digitalwork','resourcebase','productjournal','workguide','launchreview','taskcentral']
         return metrics([('Domain', DEMO_DOMAIN), ('Domain Rank (0–100)', '42'), ('Backlinks', '2,580'), ('Referring domains', '318')]) + table(
@@ -122,7 +193,17 @@ def panel_contents(mode):
     raise ValueError(f'Unknown tool: {mode}')
 
 def example_panel(mode):
+    if mode == 'domain':
+        snapshot = load_heiwork_snapshot()
+        badge = 'Saved example'
+        caption = 'Saved real-domain snapshot. These are not live results and do not use your search allowance.'
+        if snapshot.get('source') == 'screenshot':
+            caption += ' Some sections have not been captured yet.'
+        contents = heiwork_panel(snapshot)
+    else:
+        badge = 'Demo data'
+        caption = 'Illustrative data only. These are not live results and do not use your search allowance.'
+        contents = panel_contents(mode)
     return ('<section id="example-results" class="resultcard demo-results" lang="en" data-nosnippet aria-labelledby="example-title">'
-            '<div class="demo-heading"><h2 id="example-title">Example results</h2><span class="demo-badge">Demo data</span></div>'
-            '<p class="demo-caption">Illustrative data only. These are not live results and do not use your search allowance.</p>'
-            + panel_contents(mode) + '</section>')
+            '<div class="demo-heading"><h2 id="example-title">Example results</h2><span class="demo-badge">'+h(badge)+'</span></div>'
+            '<p class="demo-caption">'+h(caption)+'</p>'+contents+'</section>')
