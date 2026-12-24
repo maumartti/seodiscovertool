@@ -25,12 +25,35 @@ def sparkline(index, volume):
     return Html('<span class="trend demo-trend" aria-label="Illustrative monthly trend">' +
                 ''.join(f'<i style="height:{height}px"></i>' for height in heights) + '</span>')
 
+# Only explain technical metrics; ordinary names and contact columns remain clean.
+DEMO_METRIC_KEYS = {
+    'Volume':'volume', 'Monthly volume':'volume', 'KD':'kd', 'KD (0–100)':'kd',
+    'CPC':'cpc', 'Ads competition':'ads', 'Intent':'intent', 'Trend':'trend',
+    '12-month trend':'trend', 'Peak month':'peak_month', 'Peak volume':'peak_volume',
+    'Difficulty':'difficulty', 'Position':'position', 'Estimated visits / month':'keyword_traffic',
+    'Estimated organic visits / month':'organic_traffic', 'Ranking URL':'ranking_url',
+    'Source URL':'source_url', 'Target URL':'target_url', 'Anchor text':'anchor',
+    'Source domain rank':'authority', 'Domain Rank':'authority', 'Link attribute':'follow',
+    'Spam score':'spam', 'First seen':'first_seen', 'Backlinks':'backlinks',
+    'Link contribution (0–100)':'contribution', 'Shared keywords':'shared',
+    'Organic keywords':'organic', 'Density':'density','Title tag':'title_tag',
+    'Canonical URL':'canonical','User-agent':'user_agent','Directive':'directive','XML element':'xml'
+}
+
+def demo_header(label):
+    key=DEMO_METRIC_KEYS.get(label)
+    if not key:
+        return f'<th scope="col">{h(label)}</th>'
+    return (f'<th scope="col" data-metric="{key}"><span class="metric-heading">{h(label)}'
+            f'<button type="button" class="metric-info" aria-label="About this metric: {h(label)}" '
+            'aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>')
+
 def table(columns, rows, limit=10, extra_class=""):
     assert len(rows) <= limit and all(len(row) == len(columns) for row in rows)
     if not rows:
         return '<p class="demo-caption">No saved rows are available for this section yet.</p>' 
     return '<div class="tablewrap"><table class="demo-table'+(' '+extra_class if extra_class else '')+'"><thead><tr>' + ''.join(
-        f'<th scope="col">{h(label)}</th>' for label in columns) + '</tr></thead><tbody>' + ''.join(
+        demo_header(label) for label in columns) + '</tr></thead><tbody>' + ''.join(
         '<tr>' + ''.join(f'<td>{cell(value)}</td>' for value in row) + '</tr>' for row in rows
     ) + '</tbody></table></div>'
 
@@ -49,8 +72,14 @@ def metrics(items, country=None):
         f'<div class="metric"><small>{h(label)}</small><strong>{h(str(value))}</strong></div>' for label, value in items
     ) + '</div>'
 
-def output_preview(text):
-    return f'<details class="demo-output"><summary>View sample output</summary><pre class="demo-code">{h(text)}</pre></details>'
+def generated_card(label, value, code=False):
+    return (f'<div class="generated-card"><div class="generated-card-head"><strong>{h(label)}</strong>'
+            f'<button type="button" class="button secondary small" data-copy-block aria-label="Copy {h(label)}">Copy</button></div>'
+            f'<pre class="generated-value{" output" if code else ""}">{h(value)}</pre>'
+            '<span class="generated-copy-status" role="status" aria-live="polite"></span></div>')
+
+def generated_fields(fields):
+    return '<div class="generated-fields">'+''.join(generated_card(label,value) for label,value in fields)+'</div>'
 
 KEYWORDS = [
     ('project management software', 14800, 62, 6.40, 'High', 'Commercial'),
@@ -192,20 +221,23 @@ def panel_contents(mode):
             [lead(i,name) for i,name in enumerate(names)], extra_class='lead-table demo-lead-table')
     if mode == 'serp':
         path,title,description = PAGES[0]
-        preview = f'<div class="demo-serp"><span>{h("https://"+DEMO_DOMAIN+path)}</span><strong>{h(title)}</strong><p>{h(description)}</p></div>'
-        return preview + table(['Page URL','Title','Description'], [(DEMO_DOMAIN+p,title,desc) for p,title,desc in PAGES])
+        url = 'https://'+DEMO_DOMAIN+path
+        preview = f'<div class="demo-serp"><span>{h(url)}</span><strong>{h(title)}</strong><p>{h(description)}</p></div>'
+        return preview + generated_fields([('Title',title),('Description',description),('URL',url)])
     if mode == 'meta':
         path,title,desc = PAGES[0]
-        return table(['Page URL','Title tag','Description','Canonical URL'], [(DEMO_DOMAIN+p,title,desc,'https://'+DEMO_DOMAIN+p) for p,title,desc in PAGES]) + output_preview(f'<title>{title}</title>\n<meta name="description" content="{desc}">\n<link rel="canonical" href="https://{DEMO_DOMAIN}{path}">')
+        url = 'https://'+DEMO_DOMAIN+path
+        tags=[('Title tag',f'<title>{h(title)}</title>'),('Meta description',f'<meta name="description" content="{h(desc)}">'),('Canonical URL',f'<link rel="canonical" href="{h(url)}">')]
+        return generated_card('HTML','\n'.join(value for _,value in tags)+'\n',code=True)+generated_fields(tags)
     if mode == 'density':
         counts = [('project', 18), ('task', 14), ('team', 12), ('planning', 10), ('deadline', 8), ('workflow', 7), ('progress', 6), ('report', 5), ('schedule', 4), ('milestone', 3)]
         return metrics([('Words','250'),('Unique words','94')]) + table(['Word','Occurrences','Density'], [(word,n,f'{n/250*100:.2f}%') for word,n in counts])
     if mode == 'robots':
-        paths = ['/admin/','/private/','/account/','/checkout/','/cart/','/internal/','/preview/','/drafts/','/tmp/','/search/']
-        return table(['User-agent','Directive','Path'], [('*','Disallow',p) for p in paths]) + output_preview('User-agent: *\n'+'\n'.join('Disallow: '+p for p in paths)+f'\n\nSitemap: https://{DEMO_DOMAIN}/sitemap.xml')
+        paths = ['/admin/','/private/','/account/']
+        return generated_card('robots.txt','User-agent: *\n'+'\n'.join('Disallow: '+p for p in paths)+f'\n\nSitemap: https://{DEMO_DOMAIN}/sitemap.xml\n',code=True)
     if mode == 'sitemap':
-        urls = [f'https://{DEMO_DOMAIN}{p}' for p,*_ in PAGES]
-        return table(['URL','XML element'], [(url,'<loc>'+url+'</loc>') for url in urls]) + output_preview('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+'\n'.join('  <url><loc>'+url+'</loc></url>' for url in urls)+'\n</urlset>')
+        urls = [f'https://{DEMO_DOMAIN}{p}' for p,*_ in PAGES[:5]]
+        return generated_card('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+'\n'.join('  <url><loc>'+url+'</loc></url>' for url in urls)+'\n</urlset>\n',code=True)
     raise ValueError(f'Unknown tool: {mode}')
 
 def example_panel(mode):

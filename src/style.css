@@ -392,3 +392,12 @@
 /* Country-first demo summaries preserve all existing metric cards. */
 .demo-market-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.demo-market-metrics-four{grid-template-columns:repeat(4,minmax(0,1fr))}.demo-market-metrics .metric{min-width:0}.demo-market-metrics .metric-country small{font-weight:650;color:var(--ink)}
 @media(max-width:700px){.demo-market-metrics,.demo-market-metrics-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Keep explanations separate from sort controls, including wrapped translated labels. */
+.metric-heading{white-space:normal;align-items:center}.metric-heading .sortbtn{text-align:left;white-space:normal}.metric-info{flex:0 0 auto}.demo-table .metric-info{vertical-align:middle}
+
+/* Single generated output and individually copyable values (live and demo). */
+.generated-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.generated-card{min-width:0;border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:#fff}.generated-fields .generated-card:last-child:nth-child(odd){grid-column:1/-1}
+.generated-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}.generated-card-head strong{font-size:13px;color:var(--ink)}.generated-card-head .button{min-width:65px;min-height:27px;padding:5px 10px;font-size:11px}
+.generated-value{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0;color:var(--ink);font:14px/1.6 system-ui,sans-serif;background:#f6f9fd;border-radius:8px;padding:11px 12px}.generated-value.output{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:420px;overflow:auto;border:1px solid var(--line)}.generated-copy-status:not(:empty){display:block;margin-top:7px;font-size:12px;color:var(--green)}
+@media(max-width:700px){.generated-fields{grid-template-columns:minmax(0,1fr)}}

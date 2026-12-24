@@ -48,7 +48,7 @@ assert.doesNotMatch(domain.rendered,/competitor-3/);
 const missing=vm.runInContext("competitorBubbleChart([{domain:'incomplete',keywords:null,traffic:10,intersections:1}],'example.com',domainLabels())",domain);
 assert.equal(missing,'');
 const competitorTable=domain.rendered.match(/<table class="domain-table" data-report-table="competitors">[\s\S]*?<\/table>/)[0];
-assert.match(competitorTable,/aria-sort="descending"><button[^>]+data-report-sort="3" data-dir="desc">Estimated organic visits \/ month ↓/);
+assert.match(competitorTable,/aria-sort="descending"><span class="metric-heading"><button[^>]+data-report-sort="3" data-dir="desc">Estimated organic visits \/ month ↓/);
 assert.ok(competitorTable.indexOf('competitor-2')<competitorTable.indexOf('competitor-1'));
 assert.ok(competitorTable.indexOf('competitor-1')<competitorTable.indexOf('competitor-0'));
 assert.ok(domain.exportText.indexOf('competitor-2')<domain.exportText.indexOf('competitor-0'));
@@ -133,6 +133,8 @@ links.modalReason=null;assert.throws(()=>vm.runInContext("checkResearchResponse(
 for(const c of [domain,links,leads]){assert.doesNotMatch(c.rendered,/Request cost|report-cost|\$0\.0[0-9]+/);}
 const ideas=context('ideas');ideas.data={country,cost:.0132,total:1};ideas.items=[{keyword:'keyword',volume:100,kd:10,cpc:3.25}];
 vm.runInContext('rows=items;tableMeta(data)',ideas);assert.doesNotMatch(ideas.rendered,/Request cost|\$0\.0132/);assert.match(ideas.rendered,/\$3\.25/);
+for(const key of ['volume','kd','cpc','ads','intent','trend']) assert.ok(ideas.rendered.includes('data-metric="'+key+'"'),key);
+assert.doesNotMatch(leads.rendered,/class="metric-info"/);
 links.report.plan='guest';links.report.list_type='backlinks';links.report.offset=0;
 vm.runInContext('linksReportView(report)',links);
 assert.match(links.rendered,/View more with Pro/);assert.match(links.rendered,/data-upgrade="pro_preview"/);assert.doesNotMatch(links.rendered,/test-5|data-link-offset=/);

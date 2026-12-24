@@ -52,15 +52,46 @@ if(countrySelect&&languageSelect){
  updateSearchLanguages();
 }
 
-const metricHelp={
- keyword:t('The search term being analyzed.','El término de búsqueda analizado.'),
- volume:t('Estimated average monthly Google searches for the selected country and language.','Promedio estimado de búsquedas mensuales en Google para el país e idioma seleccionados.'),
- kd:t("Organic keyword difficulty from 0 to 100. Lower values generally indicate easier competition for Google's first page. This is a DataForSEO estimate, not a ranking guarantee.",'Dificultad orgánica de 0 a 100. Los valores bajos suelen indicar menor competencia para aparecer en la primera página de Google. Es una estimación de DataForSEO, no una garantía de posicionamiento.'),
- cpc:t('Estimated cost per click in Google Ads, in USD. It is not the price of this SEO query.','Costo estimado por clic en Google Ads, en USD. No es el costo de esta consulta SEO.'),
- ads:t('Competition among advertisers bidding on the keyword in Google Ads. It is not organic SEO difficulty.','Competencia entre los anunciantes que pujan por la palabra clave en Google Ads. No es la dificultad SEO orgánica.'),
- intent:t('Likely goal behind the search: informational, commercial, transactional or navigational.','Objetivo probable de la búsqueda: informativo, comercial, transaccional o navegacional.'),
- trend:t('Monthly search volume history, when available. Taller bars represent more searches.','Historial mensual de volumen de búsqueda, cuando está disponible. Las barras más altas representan más búsquedas.')
+const metricDefinitions={
+ keyword:['The search term being analyzed.','El término de búsqueda analizado.'],
+ volume:['Estimated average monthly Google searches for the selected country and language.','Promedio estimado de búsquedas mensuales en Google para el país e idioma seleccionados.'],
+ kd:["Organic keyword difficulty from 0 to 100. Lower values generally indicate easier competition for Google's first page. This is a DataForSEO estimate, not a ranking guarantee.",'Dificultad orgánica de 0 a 100. Los valores bajos suelen indicar menor competencia para aparecer en la primera página de Google. Es una estimación de DataForSEO, no una garantía de posicionamiento.'],
+ cpc:['Estimated cost per click in Google Ads, in USD. It is not the price of this SEO query.','Costo estimado por clic en Google Ads, en USD. No es el costo de esta consulta SEO.'],
+ ads:['Competition among advertisers bidding on the keyword in Google Ads. It is not organic SEO difficulty.','Competencia entre los anunciantes que pujan por la palabra clave en Google Ads. No es la dificultad SEO orgánica.'],
+ intent:['Likely goal behind the search: informational, commercial, transactional or navigational.','Objetivo probable de la búsqueda: informativo, comercial, transaccional o navegacional.'],
+ trend:['Monthly search volume history, when available. Taller bars represent more searches.','Historial mensual de volumen de búsqueda, cuando está disponible. Las barras más altas representan más búsquedas.'],
+ latest:['Search volume recorded for the most recent available month.','Volumen de búsqueda registrado en el último mes disponible.'],
+ average:['Average search volume across months with available data.','Promedio del volumen de búsqueda de los meses con datos disponibles.'],
+ peak_month:['The month with the highest recorded search volume.','Mes con el mayor volumen de búsqueda registrado.'],
+ peak_volume:['The highest monthly search volume in the available history.','Mayor volumen mensual de búsqueda del historial disponible.'],
+ difficulty:['Visual representation of keyword difficulty (KD). A shorter bar indicates lower difficulty.','Representación visual de la dificultad (KD). Una barra más corta indica menor dificultad.'],
+ position:['The estimated Google organic ranking position. Position 1 is the highest.','Posición orgánica estimada en Google. La posición 1 es la más alta.'],
+ keyword_traffic:['Estimated monthly organic visits attributable to this keyword and ranking.','Visitas orgánicas mensuales estimadas atribuibles a esta palabra clave y posición.'],
+ organic_traffic:['Estimated monthly organic search visits for this domain in the selected market, not actual analytics.','Visitas orgánicas mensuales estimadas del dominio en el mercado seleccionado, no mediciones reales de Analytics.'],
+ ranking_url:['The page of the analyzed domain that ranks for this keyword.','Página del dominio analizado que se posiciona para esta palabra clave.'],
+ source_url:['The external page that contains the backlink.','Página externa que contiene el backlink.'],
+ target_url:['The page on the analyzed website that receives the backlink.','Página del sitio analizado que recibe el backlink.'],
+ anchor:['The visible text used in the backlink.','Texto visible utilizado en el backlink.'],
+ authority:['DataForSEO link-based domain rank on a 0–100 scale. It is not Moz DA or Ahrefs DR.','Rank del dominio basado en enlaces de DataForSEO, de 0 a 100. No equivale a DA de Moz ni DR de Ahrefs.'],
+ follow:['Whether the link has a follow or nofollow attribute. Nofollow is a hint to search engines.','Indica si el enlace es follow o nofollow. Nofollow es una indicación para los buscadores.'],
+ spam:['Estimated spam risk of the backlink from 0 to 100. Higher scores indicate more potential risk, not a guaranteed penalty.','Riesgo estimado de spam del backlink de 0 a 100. Mayor puntuación indica más riesgo potencial, no una penalización garantizada.'],
+ first_seen:['The date the provider first detected this link or referring domain.','Fecha en que el proveedor detectó por primera vez el enlace o dominio referente.'],
+ backlinks:['Number of incoming links detected by the provider.','Cantidad de enlaces entrantes detectados por el proveedor.'],
+ contribution:['DataForSEO link contribution on a 0–100 scale for this referring domain.','Autoridad aportada por este dominio referente según DataForSEO, de 0 a 100.'],
+ shared:['Number of organic keywords shared with the analyzed domain.','Cantidad de palabras clave orgánicas en común con el dominio analizado.'],
+ organic:['Number of keywords for which this domain ranks organically in the selected market.','Cantidad de palabras clave por las que el dominio se posiciona orgánicamente en el mercado seleccionado.'],
+ density:['Percentage of analyzed words represented by this term.','Porcentaje de las palabras analizadas que corresponde a este término.'],
+ title_tag:['The HTML title element that search engines may use as the page title.','Elemento title del HTML que los buscadores pueden utilizar como título de la página.'],
+ canonical:['Preferred URL of the page, used to indicate the main version among similar URLs.','URL preferida de la página que indica la versión principal entre URLs similares.'],
+ user_agent:['Crawler identifier to which the robots.txt rules apply. An asterisk means all crawlers.','Identificador del rastreador al que se aplican las reglas de robots.txt. Un asterisco significa todos los rastreadores.'],
+ directive:['A robots.txt instruction such as Allow or Disallow that specifies crawling permissions.','Instrucción de robots.txt, como Allow o Disallow, que indica permisos de rastreo.'],
+ xml:['XML markup used to list a page URL in a sitemap.','Etiqueta XML utilizada para listar la URL de una página en un sitemap.']
 };
+const metricHelp=Object.fromEntries(Object.entries(metricDefinitions).map(([key,[en,sp]])=>[key,t(en,sp)]));
+function metricHeader(label,key='',content=esc(label),attrs=''){
+ if(!key||!metricHelp[key])return '<th'+attrs+'>'+content+'</th>';
+ return '<th data-metric="'+key+'"'+attrs+'><span class="metric-heading">'+content+'<button type="button" class="metric-info" aria-label="'+esc(t('About this metric','Acerca de esta métrica')+': '+label)+'" aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>';
+}
 let metricTooltip=null,tooltipAnchor=null;
 function hideMetricTooltip(){
  if(metricTooltip)metricTooltip.hidden=true;
@@ -70,16 +101,18 @@ function hideMetricTooltip(){
 function showMetricTooltip(anchor,key){
  hideMetricTooltip();
  if(!metricTooltip){metricTooltip=document.createElement('div');metricTooltip.id='metric-tooltip';metricTooltip.className='metric-tooltip';metricTooltip.setAttribute('role','tooltip');document.body.append(metricTooltip)}
- metricTooltip.textContent=metricHelp[key]||'';metricTooltip.hidden=false;tooltipAnchor=anchor;anchor.setAttribute('aria-expanded','true');
+ const demo=!!anchor.closest('#example-results');metricTooltip.lang=demo?'en':locale;metricTooltip.textContent=demo?(metricDefinitions[key]?.[0]||''):(metricHelp[key]||'');metricTooltip.hidden=false;tooltipAnchor=anchor;anchor.setAttribute('aria-expanded','true');
  const rect=anchor.closest('th').getBoundingClientRect(),tip=metricTooltip.getBoundingClientRect(),margin=10;
  const left=Math.max(margin,Math.min(rect.left+rect.width/2-tip.width/2,window.innerWidth-tip.width-margin));
  let top=rect.top-tip.height-8;if(top<margin)top=rect.bottom+8;
  metricTooltip.style.left=left+'px';metricTooltip.style.top=Math.max(margin,Math.min(top,window.innerHeight-tip.height-margin))+'px';
 }
-function bindMetricTooltips(){
- const ths=$('result-content').querySelectorAll('[data-metric]');
+function bindMetricTooltips(root=$('result-content')){
+ const ths=root?.querySelectorAll('[data-metric]')||[];
  ths.forEach(th=>{
   const key=th.dataset.metric,info=th.querySelector('.metric-info');
+  if(!info||!metricHelp[key]||th.dataset.metricBound==='1')return;
+  th.dataset.metricBound='1';
   th.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')showMetricTooltip(info,key)});
   th.addEventListener('pointerleave',()=>{if(document.activeElement!==info)hideMetricTooltip()});
   info.addEventListener('focus',()=>showMetricTooltip(info,key));
@@ -161,8 +194,32 @@ function checkResearchResponse(response,data){
   throw Object.assign(Error(apiError(data)),{cta:researchCta(data.error_code,data.plan)});
  }
 }
-function show(html,text='',file='result.txt'){hideMetricTooltip();const demo=$('example-results');if(demo)demo.hidden=true;$('results').hidden=false;$('result-content').innerHTML=html;globalThis.SEOCharts?.render($('result-content'));bindBubbleCharts($('result-content'));$('result-content').querySelectorAll('[data-upgrade]').forEach(b=>b.addEventListener('click',()=>openUpgrade(b.dataset.upgrade)));output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
-function code(text,file){show('<pre class="output">'+esc(text)+'</pre>',text,file)}
+function show(html,text='',file='result.txt'){hideMetricTooltip();const demo=$('example-results');if(demo)demo.hidden=true;$('results').hidden=false;$('result-content').innerHTML=html;globalThis.SEOCharts?.render($('result-content'));bindBubbleCharts($('result-content'));bindMetricTooltips();bindGeneratedCopy($('result-content'));$('result-content').querySelectorAll('[data-upgrade]').forEach(b=>b.addEventListener('click',()=>openUpgrade(b.dataset.upgrade)));output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
+function generatedCard(label,value,codeBlock=false){
+ return '<div class="generated-card"><div class="generated-card-head"><strong>'+esc(label)+'</strong><button type="button" class="button secondary small" data-copy-block aria-label="'+esc(t('Copy','Copiar')+' '+label)+'">'+esc(t('Copy','Copiar'))+'</button></div><pre class="generated-value'+(codeBlock?' output':'')+'">'+esc(value)+'</pre><span class="generated-copy-status" role="status" aria-live="polite"></span></div>';
+}
+function generatedFields(fields){
+ return '<div class="generated-fields">'+fields.map(([label,value])=>generatedCard(label,value)).join('')+'</div>';
+}
+function bindGeneratedCopy(root){
+ (root?.querySelectorAll('[data-copy-block]')||[]).forEach(button=>{
+  if(button.dataset.copyBound==='1')return;button.dataset.copyBound='1';
+  button.addEventListener('click',async()=>{
+   const card=button.closest('.generated-card'),value=card?.querySelector('.generated-value'),feedback=card?.querySelector('.generated-copy-status');
+   if(!value||!feedback)return;
+   const demo=!!button.closest('#example-results');
+   try{
+    await navigator.clipboard.writeText(value.textContent);
+    feedback.textContent=demo?'Copied.':t('Copied.','Copiado.');
+   }catch{
+    try{const selection=window.getSelection(),range=document.createRange();range.selectNodeContents(value);selection.removeAllRanges();selection.addRange(range);}catch{}
+    feedback.textContent=demo?'Select and copy the text.':t('Select and copy the text.','Selecciona y copia el texto.');
+   }
+  });
+ });
+}
+function code(text,file){show(generatedCard(file,text,true),text,file)}
+
 function status(msg,err=false,cta=null){
  const node=$('status');if(!node)return;
  if(cta){
@@ -189,11 +246,11 @@ function tableMeta(data){
  const cols=[['keyword',t('Keyword','Palabra clave')],['volume',t('Volume','Volumen')],['kd','KD'],['cpc','CPC'],['ads',t('Ads competition','Competencia Ads')],['intent',t('Intent','Intención')],['trend',t('Trend','Tendencia')]];
  const sorted=rows.slice().sort((a,b)=>{let av=a[sort.key],bv=b[sort.key];if(av==null)return bv==null?0:1;if(bv==null)return -1;return sort.dir*(typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv)))});
  const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
- const header=cols.map(([key,label])=>'<th data-metric="'+key+'"><span class="metric-heading">'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'<button type="button" class="metric-info" aria-label="'+esc(t('About this metric','Acerca de esta métrica')+': '+label)+'" aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>').join('');
+ const header=cols.map(([key,label])=>metricHeader(label,key==='keyword'?'':key,key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')).join('');
  const locked=isFreePlan(data)&&rows.length>=keywordIdeaLimit(data.plan)?previewUpsell(rows.length,data.total,cols.length):'';
  const html=(data.source==='google_ads'?'<div class="notice">'+esc(adsWarning())+'</div>':'')+'<div class="metrics keyword-metrics">'+countryMetric(data.country)+domainMetric(t('Matching keywords','Coincidencias'),fmt(data.total),'','keywords')+domainMetric(t('Results shown','Resultados mostrados'),fmt(rows.length),'','list')+'</div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'red')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table>'+locked+'</div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
  const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
- show(html,rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
+ show(html,rows.length?csv:'','keywords.csv');$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
 const domainSectionLabels=()=>({
  overview:t('Search visibility','Visibilidad en buscadores'),summary:t('Link profile — global','Perfil de enlaces — global'),
@@ -228,7 +285,7 @@ function domainHomepage(domain){
 }
 function reportTable(items,columns,id,locked='',defaultSort=null){
  if(!items?.length)return '<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
- return '<div class="tablewrap"><table class="domain-table" data-report-table="'+id+'"><thead><tr>'+columns.map(([label],i)=>{const active=defaultSort?.index===i,dir=active?defaultSort.dir:null;return '<th'+(active?' aria-sort="'+(dir==='desc'?'descending':'ascending')+'"':'')+'><button type="button" class="sortbtn" data-report-sort="'+i+'"'+(active?' data-dir="'+dir+'"':'')+'>'+esc(label)+(active?(dir==='desc'?' ↓':' ↑'):' ↕')+'</button></th>'}).join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+columns.map(([label,fn])=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+locked+'</div>';
+ return '<div class="tablewrap"><table class="domain-table" data-report-table="'+id+'"><thead><tr>'+columns.map(([label,fn,key],i)=>{const active=defaultSort?.index===i,dir=active?defaultSort.dir:null;return metricHeader(label,key,'<button type="button" class="sortbtn" data-report-sort="'+i+'"'+(active?' data-dir="'+dir+'"':'')+'>'+esc(label)+(active?(dir==='desc'?' ↓':' ↑'):' ↕')+'</button>',active?' aria-sort="'+(dir==='desc'?'descending':'ascending')+'"':'')}).join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+columns.map(([label,fn])=>'<td>'+fn(r)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+locked+'</div>';
 }
 function domainPanel(key,report,contents,action=''){
  const label=domainSectionLabels()[key],error=report.errors?.[key];
@@ -255,10 +312,10 @@ function domainLabels(){
 }
 function domainColumns(labels){
  return {
-  keywords:[[t('Keyword','Palabra clave'),r=>esc(r.keyword??'—')],[labels.position,r=>domainNumber(r.position)],[t('Volume','Volumen'),r=>domainNumber(r.volume)],['KD',r=>domainNumber(r.kd)],[labels.traffic,r=>domainNumber(r.traffic)],[labels.url,r=>domainUrl(r.url)]],
-  backlinks:[[labels.source,r=>domainUrl(r.url_from)],[labels.target,r=>domainUrl(r.url_to)],[labels.anchor,r=>esc(r.anchor||'—')],[labels.authority,r=>domainNumber(r.domain_from_rank)],[labels.follow,r=>r.dofollow==null?'—':r.dofollow?'<span class="pill green">Follow</span>':'<span class="pill">Nofollow</span>'],[labels.spam,r=>domainNumber(r.backlink_spam_score)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
-  referrers:[[labels.domain,r=>domainHomepage(r.domain)],[labels.backlinks,r=>domainNumber(r.backlinks)],[labels.rank,r=>domainNumber(r.rank)],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—')]],
-  competitors:[[labels.domain,r=>domainHomepage(r.domain)],[labels.shared,r=>domainNumber(r.intersections)],[labels.organic,r=>domainNumber(r.keywords)],[labels.traffic,r=>domainNumber(r.traffic)]]
+  keywords:[[t('Keyword','Palabra clave'),r=>esc(r.keyword??'—')],[labels.position,r=>domainNumber(r.position),'position'],[t('Volume','Volumen'),r=>domainNumber(r.volume),'volume'],['KD',r=>domainNumber(r.kd),'kd'],[labels.traffic,r=>domainNumber(r.traffic),'keyword_traffic'],[labels.url,r=>domainUrl(r.url),'ranking_url']],
+  backlinks:[[labels.source,r=>domainUrl(r.url_from),'source_url'],[labels.target,r=>domainUrl(r.url_to),'target_url'],[labels.anchor,r=>esc(r.anchor||'—'),'anchor'],[labels.authority,r=>domainNumber(r.domain_from_rank),'authority'],[labels.follow,r=>r.dofollow==null?'—':r.dofollow?'<span class="pill green">Follow</span>':'<span class="pill">Nofollow</span>','follow'],[labels.spam,r=>domainNumber(r.backlink_spam_score),'spam'],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—'),'first_seen']],
+  referrers:[[labels.domain,r=>domainHomepage(r.domain)],[labels.backlinks,r=>domainNumber(r.backlinks),'backlinks'],[labels.rank,r=>domainNumber(r.rank),'contribution'],[labels.first,r=>esc(r.first_seen?.slice(0,10)||'—'),'first_seen']],
+  competitors:[[labels.domain,r=>domainHomepage(r.domain)],[labels.shared,r=>domainNumber(r.intersections),'shared'],[labels.organic,r=>domainNumber(r.keywords),'organic'],[labels.traffic,r=>domainNumber(r.traffic),'organic_traffic']]
  };
 }
 function competitorBubbleChart(rows,domain,labels){
@@ -406,7 +463,7 @@ function keywordFocusView(data){
    html+='</section>';
    const sorted=rows.slice().sort((a,b)=>(b.volume??-1)-(a.volume??-1));
    const cols=[t('Keyword','Palabra clave'),t('Volume','Volumen'),t('Latest reported month','Último mes informado'),t('Average of available months','Promedio de meses disponibles'),t('Peak month','Mes de mayor volumen'),t('Trend','Tendencia')];
-   html+='<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+sorted.map(r=>{const d=historyDetails(r);return '<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+fmt(d.latest?.search_volume)+'</td><td>'+domainNumber(d.avg)+'</td><td>'+(d.peak?esc(monthLabel(d.peak))+' · '+fmt(d.peak.search_volume):'—')+'</td><td>'+trend(r.history)+'</td></tr>'}).join('')+'</tbody></table></div>';
+   html+='<div class="tablewrap"><table><thead><tr>'+cols.map((c,i)=>metricHeader(c,['','volume','latest','average','peak_month','trend'][i])).join('')+'</tr></thead><tbody>'+sorted.map(r=>{const d=historyDetails(r);return '<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+fmt(d.latest?.search_volume)+'</td><td>'+domainNumber(d.avg)+'</td><td>'+(d.peak?esc(monthLabel(d.peak))+' · '+fmt(d.peak.search_volume):'—')+'</td><td>'+trend(r.history)+'</td></tr>'}).join('')+'</tbody></table></div>';
    csv=[cols.slice(0,5),...sorted.map(r=>{const d=historyDetails(r);return [r.keyword,r.volume,d.latest?.search_volume,d.avg==null?'':Math.round(d.avg),d.peak?monthLabel(d.peak):'']}),[],[t('Keyword','Palabra clave'),t('Month','Mes'),t('Volume','Volumen')],...sorted.flatMap(r=>validHistory(r).map(x=>[r.keyword,x.year+'-'+String(x.month).padStart(2,'0'),x.search_volume]))];downloadName='keyword-volume.csv';
  }else{
    const groups=[['0–20',r=>r.kd!=null&&r.kd<=20,'green'],['21–50',r=>r.kd!=null&&r.kd>20&&r.kd<=50,'amber'],['51–100',r=>r.kd!=null&&r.kd>50,'blue']];
@@ -414,7 +471,7 @@ function keywordFocusView(data){
    const filtered=rows.filter(r=>difficultyFilter==='all'||groups.find(g=>g[0]===difficultyFilter)?.[1](r)).sort((a,b)=>a.kd==null?b.kd==null?0:1:b.kd==null?-1:a.kd-b.kd||(b.volume??0)-(a.volume??0));
    const cols=[t('Keyword','Palabra clave'),'KD (0–100)',t('Difficulty','Dificultad'),t('Volume','Volumen'),t('Intent','Intención')];
    const intents={informational:t('Informational','Informativa'),commercial:t('Commercial','Comercial'),transactional:t('Transactional','Transaccional'),navigational:t('Navigational','Navegacional')};
-   html+='<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th title="'+esc(c==='KD (0–100)'?metricHelp.kd:c)+'">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+filtered.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.kd)+'</td><td>'+(r.kd==null?'—':'<span class="kd-meter" title="KD '+esc(r.kd)+'"><i class="'+(r.kd<=20?'low':r.kd<=50?'medium':'high')+'" style="width:'+Math.max(0,Math.min(100,r.kd))+'%"></i></span>')+'</td><td>'+fmt(r.volume)+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td></tr>').join('')+'</tbody></table></div>';
+   html+='<div class="tablewrap"><table><thead><tr>'+cols.map((c,i)=>metricHeader(c,['','kd','difficulty','volume','intent'][i])).join('')+'</tr></thead><tbody>'+filtered.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.kd)+'</td><td>'+(r.kd==null?'—':'<span class="kd-meter" title="KD '+esc(r.kd)+'"><i class="'+(r.kd<=20?'low':r.kd<=50?'medium':'high')+'" style="width:'+Math.max(0,Math.min(100,r.kd))+'%"></i></span>')+'</td><td>'+fmt(r.volume)+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td></tr>').join('')+'</tbody></table></div>';
    if(!filtered.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
    csv=[[cols[0],cols[1],cols[3],cols[4]],...filtered.map(r=>[r.keyword,r.kd,r.volume,r.intent])];downloadName='keyword-difficulty.csv';
  }
@@ -612,13 +669,21 @@ async function submit(e){
    const title=val('page-title'),desc=val('description'),url=val('page-url')?absoluteUrl(val('page-url')):'';
    if(!title&&!desc)throw Error(t('Enter a title or description.','Ingresa título o descripción.'));
    const counts='<p class="subtle">'+t('Title','Título')+': '+[...title].length+' '+t('characters','caracteres')+' · '+t('Description','Descripción')+': '+[...desc].length+' '+t('characters','caracteres')+'</p>';
-   if(mode==='serp')show('<div class="preview"><p class="url">'+esc(url||'https://example.com/')+'</p><p class="resulttitle">'+esc(title||t('Your page title','Título de tu página'))+'</p><p class="snippet">'+esc(desc)+'</p></div>'+counts);
-   else code('<title>'+esc(title)+'</title>\n<meta name="description" content="'+esc(desc)+'">\n'+(url?'<link rel="canonical" href="'+esc(url)+'">\n':''),'meta-tags.html');
+   if(mode==='serp'){
+    const previewUrl=url||'https://example.com/',previewTitle=title||t('Your page title','Título de tu página');
+    const fields=[[t('Title','Título'),title],[t('Description','Descripción'),desc],[t('URL','URL'),url||previewUrl]];
+    show('<div class="preview"><p class="url">'+esc(previewUrl)+'</p><p class="resulttitle">'+esc(previewTitle)+'</p><p class="snippet">'+esc(desc)+'</p></div>'+counts+generatedFields(fields),fields.map(([label,value])=>label+': '+value).join('\n'),'serp-preview.txt');
+   }else{
+    const tags=[[t('Title tag','Etiqueta de título'),'<title>'+esc(title)+'</title>'],[t('Meta description','Meta descripción'),'<meta name="description" content="'+esc(desc)+'">']];
+    if(url)tags.push([t('Canonical URL','URL canónica'),'<link rel="canonical" href="'+esc(url)+'">']);
+    const html=tags.map(([,value])=>value).join('\n')+'\n';
+    show(generatedCard('HTML',html,true)+generatedFields(tags),html,'meta-tags.html');
+   }
   }else if(mode==='density'){
    const list=words(val('content'));if(!list.length)throw Error(t('Enter some text.','Ingresa texto.'));const counts=new Map();for(const word of list)counts.set(word,(counts.get(word)||0)+1);
    const items=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],fmtLocale)).slice(0,100);
    const csv=[[t('Word','Palabra'),t('Occurrences','Apariciones'),t('Density (%)','Densidad (%)')],...items.map(([w,n])=>[w,n,(n/list.length*100).toFixed(2)])].map(r=>r.map(csvCell).join(',')).join('\r\n');
-   show('<div class="metrics"><div class="metric"><small>'+t('Words','Palabras')+'</small><strong>'+fmt(list.length)+'</strong></div><div class="metric"><small>'+t('Unique words','Palabras únicas')+'</small><strong>'+fmt(counts.size)+'</strong></div></div><div class="tablewrap"><table><thead><tr><th>'+t('Word','Palabra')+'</th><th>'+t('Occurrences','Apariciones')+'</th><th>'+t('Density','Densidad')+'</th></tr></thead><tbody>'+items.map(([w,n])=>'<tr><td>'+esc(w)+'</td><td>'+n+'</td><td>'+(n/list.length*100).toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div>',csv,'keyword-density.csv');
+   show('<div class="metrics"><div class="metric"><small>'+t('Words','Palabras')+'</small><strong>'+fmt(list.length)+'</strong></div><div class="metric"><small>'+t('Unique words','Palabras únicas')+'</small><strong>'+fmt(counts.size)+'</strong></div></div><div class="tablewrap"><table><thead><tr><th>'+t('Word','Palabra')+'</th><th>'+t('Occurrences','Apariciones')+ '</th>'+metricHeader(t('Density','Densidad'),'density')+'</tr></thead><tbody>'+items.map(([w,n])=>'<tr><td>'+esc(w)+'</td><td>'+n+'</td><td>'+(n/list.length*100).toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div>',csv,'keyword-density.csv');
   }else if(mode==='robots'){
    const url=val('page-url')?absoluteUrl(val('page-url')):'', paths=val('paths').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
    if(paths.some(p=>!p.startsWith('/')||/[\s\x00-\x1f]/.test(p)))throw Error(t('Blocked paths must begin with / and contain no whitespace.','Las rutas bloqueadas deben empezar con / y no contener espacios.'));
@@ -634,3 +699,6 @@ $('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(g
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});
 $('download')?.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob(filename.endsWith('.csv')?['\uFEFF',output]:[output],{type:filename.endsWith('.csv')?'text/csv;charset=utf-8':'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+
+// Example tables already exist on page load; metric hover/focus stays in English within them.
+bindMetricTooltips($('example-results'));bindGeneratedCopy($('example-results'));

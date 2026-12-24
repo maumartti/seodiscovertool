@@ -13,7 +13,7 @@ const assert=require('node:assert/strict');
   await page.goto(base+'/'+slug+'/');
   const panel=page.locator('#example-results');
   assert.equal(await panel.isVisible(),true,slug);
-  if(slug==='domain-overview'){assert.ok([8,16].includes(await panel.locator('tbody tr').count()),slug);assert.equal(await panel.locator('a').count(),0)}else assert.equal(await panel.locator('tbody tr').count(),10,slug);
+  if(slug==='domain-overview'){assert.ok([8,16].includes(await panel.locator('tbody tr').count()),slug);assert.equal(await panel.locator('a').count(),0)}else if(['serp-preview-tool','meta-tag-generator','robots-txt-generator','sitemap-generator'].includes(slug)){assert.equal(await panel.locator('tbody tr').count(),0,slug);assert.ok(await panel.locator('[data-copy-block]').count()>0,slug)}else assert.equal(await panel.locator('tbody tr').count(),10,slug);
   assert.equal(await panel.getAttribute('lang'),'en',slug);
   assert.match(await panel.innerText(),slug==='domain-overview'?/Saved real-domain snapshot/:/Illustrative data only/);
   assert.equal(await page.locator('#results').isHidden(),true);

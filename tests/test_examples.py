@@ -17,6 +17,7 @@ class DemoParser(HTMLParser):
             assert attrs.get('lang')=='en'
         if tag=='tbody': self.in_body=True
         if tag=='tr' and self.in_body: self.rows+=1
+        if tag=='button' and attrs.get('type')=='button' and (attrs.get('class')=='metric-info' or 'data-copy-block' in attrs): return
         if tag in ('script','iframe','a','form','button') or (tag=='img' and attrs.get('src') not in ('/assets/flags/uy.svg','/assets/flags/us.svg')): self.external+=1
     def handle_endtag(self,tag):
         if tag=='tbody': self.in_body=False
@@ -35,11 +36,22 @@ class ExamplesTest(unittest.TestCase):
                 self.assertIn('Saved real-domain snapshot',panel)
                 self.assertIn('heiwork.com',panel)
             else:
-                self.assertEqual(parser.rows,10,mode)
+                self.assertEqual(parser.rows,0 if mode in ('serp','meta','robots','sitemap') else 10,mode)
                 self.assertIn('Illustrative data only',panel)
             self.assertEqual(parser.external,0,mode)
             for lang in LANGUAGES:
                 self.assertIn(panel,toolpage(lang,tool))
+
+    def test_single_output_previews(self):
+        for mode, count, expected in [('serp',3,'class="demo-serp"'),('meta',4,'&lt;title&gt;'),('robots',1,'Disallow: /admin/'),('sitemap',1,'&lt;urlset')]:
+            panel=example_panel(mode)
+            self.assertNotIn('<table',panel,mode)
+            self.assertEqual(panel.count('data-copy-block'),count,mode)
+            self.assertIn(expected,panel,mode)
+        for key in ('volume','kd','cpc','ads','intent','trend'):
+            self.assertIn(f'data-metric="{key}"',example_panel('ideas'))
+        self.assertIn('data-metric="density"',example_panel('density'))
+        self.assertNotIn('data-metric=',example_panel('leads'))
 
     def test_country_first_demo_metrics(self):
         for mode in ('ideas','volume','difficulty','leads','domain'):
