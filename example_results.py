@@ -60,7 +60,8 @@ def table(columns, rows, limit=10, extra_class=""):
 # Fictional tables use a fixed US example market. Heiwork uses its real saved Uruguay market.
 def country_card(country, iso, city=None):
     assert iso in ('us','uy')
-    return (f'<div class="metric metric-country"><small>{h(country + (' - ' + city if city else ''))}</small>'
+    market_label = country + (' - ' + city if city else '')
+    return (f'<div class="metric metric-country"><small>{h(market_label)}</small>'
             f'<span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/{iso}.svg" width="64" height="48" alt="{h(country)}"></span></div>')
 
 def metrics(items, country=None):
