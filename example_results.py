@@ -34,10 +34,20 @@ def table(columns, rows, limit=10, extra_class=""):
         '<tr>' + ''.join(f'<td>{cell(value)}</td>' for value in row) + '</tr>' for row in rows
     ) + '</tbody></table></div>'
 
-def metrics(items):
-    return '<div class="metrics demo-metrics">' + ''.join(
-        f'<div class="metric"><small>{h(label)}</small><strong>{h(str(value))}</strong></div>'
-        for label, value in items) + '</div>'
+# Fictional tables use a fixed US example market. Heiwork uses its real saved Uruguay market.
+def country_card(country, iso):
+    assert iso in ('us','uy')
+    return (f'<div class="metric metric-country"><small>{h(country)}</small>'
+            f'<span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/{iso}.svg" width="64" height="48" alt="{h(country)}"></span></div>')
+
+def metrics(items, country=None):
+    market = country_card(*country) if country else ''
+    classes = 'metrics demo-metrics'
+    if country:
+        classes += ' demo-market-metrics' + (' demo-market-metrics-four' if len(items)==3 else '')
+    return f'<div class="{classes}">' + market + ''.join(
+        f'<div class="metric"><small>{h(label)}</small><strong>{h(str(value))}</strong></div>' for label, value in items
+    ) + '</div>'
 
 def output_preview(text):
     return f'<details class="demo-output"><summary>View sample output</summary><pre class="demo-code">{h(text)}</pre></details>'
@@ -112,7 +122,7 @@ def heiwork_panel(snapshot):
     organic, paid, summary = overview.get('organic') or {}, overview.get('paid') or {}, sections.get('summary') or {}
     def metric(label, value):
         return f'<div class="metric"><small>{h(label)}</small><strong>{h(display_number(value))}</strong></div>'
-    country = '<div class="metric metric-country"><small>Uruguay</small><span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/uy.svg" width="64" height="48" alt="Uruguay"></span></div>'
+    country = country_card('Uruguay','uy')
     html = '<div class="demo-domain-intro"><h3>heiwork.com</h3><p class="subtle">Uruguay · Spanish · Snapshot saved '+h(display_text(snapshot.get('captured_at')))+' · Link data worldwide</p></div>'
     html += '<div class="metrics domain-metrics demo-metrics">'+country+demo_score('Domain Rank (0–100)', summary.get('rank'))+metric('Estimated organic visits / month',organic.get('etv'))+metric('Organic keywords',organic.get('count'))+metric('Backlinks',summary.get('backlinks'))+metric('Referring domains',summary.get('referring_domains'))+demo_score('Backlink spam score',summary.get('backlinks_spam_score'),True)+metric('Estimated paid visits / month',paid.get('etv'))+'</div>'
     def items(key):
@@ -140,16 +150,16 @@ def heiwork_panel(snapshot):
 
 def panel_contents(mode):
     if mode == 'ideas':
-        return table(['Keyword', 'Volume', 'KD', 'CPC', 'Ads competition', 'Intent', 'Trend'], [
+        return metrics([('Matching keywords', '10'), ('Results shown', '10')], country=('United States','us')) + table(['Keyword', 'Volume', 'KD', 'CPC', 'Ads competition', 'Intent', 'Trend'], [
             (word, num(vol), kd(diff), f'${cpc:.2f}', ads, intent, sparkline(i, vol))
             for i, (word, vol, diff, cpc, ads, intent) in enumerate(KEYWORDS)])
     if mode == 'volume':
-        return metrics([('Keywords analyzed', '10'), ('Combined monthly volume', num(sum(row[1] for row in KEYWORDS))), ('Highest volume', '14,800')]) + table(
+        return metrics([('Keywords analyzed', '10'), ('Combined monthly volume', num(sum(row[1] for row in KEYWORDS))), ('Highest volume', '14,800')], country=('United States','us')) + table(
             ['Keyword', 'Monthly volume', 'Peak month', 'Peak volume', '12-month trend'],
             [(word, num(vol), ['March','January','September','June','October'][i%5], num(round(vol*1.25)), sparkline(i, vol))
              for i, (word, vol, *_rest) in enumerate(KEYWORDS)])
     if mode == 'difficulty':
-        return metrics([('Keywords analyzed', '10'), ('KD 0–20', str(sum(row[2]<=20 for row in KEYWORDS))), ('Average KD', str(round(sum(row[2] for row in KEYWORDS)/10)))]) + table(
+        return metrics([('Keywords analyzed', '10'), ('KD 0–20', str(sum(row[2]<=20 for row in KEYWORDS))), ('Average KD', str(round(sum(row[2] for row in KEYWORDS)/10)))], country=('United States','us')) + table(
             ['Keyword', 'KD (0–100)', 'Difficulty', 'Volume', 'Intent'],
             [(word, kd(diff), Html(f'<span class="kd-meter" aria-label="KD {diff}"><i class="{"low" if diff<=20 else "medium" if diff<=50 else "high"}" style="width:{diff}%"></i></span>'), num(vol), intent)
              for word, vol, diff, _cpc, _ads, intent in sorted(KEYWORDS, key=lambda row: row[2])])
@@ -177,7 +187,7 @@ def panel_contents(mode):
             phone = Html(f'<span class="lead-phone demo-contact" title="Demo number">+1 202-555-01{i:02}</span>')
             whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only"><span class="whatsapp-icon" aria-hidden="true"></span>Try WhatsApp</span>')
             return (business, phone, whatsapp, site, email, social)
-        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')]) + table(
+        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')], country=('United States','us')) + table(
             ['Business','Phone','WhatsApp','Website','Email','Social profiles'],
             [lead(i,name) for i,name in enumerate(names)], extra_class='lead-table demo-lead-table')
     if mode == 'serp':

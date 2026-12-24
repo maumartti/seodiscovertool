@@ -17,7 +17,7 @@ class DemoParser(HTMLParser):
             assert attrs.get('lang')=='en'
         if tag=='tbody': self.in_body=True
         if tag=='tr' and self.in_body: self.rows+=1
-        if tag in ('script','iframe','a','form','button') or (tag=='img' and attrs.get('src')!='/assets/flags/uy.svg'): self.external+=1
+        if tag in ('script','iframe','a','form','button') or (tag=='img' and attrs.get('src') not in ('/assets/flags/uy.svg','/assets/flags/us.svg')): self.external+=1
     def handle_endtag(self,tag):
         if tag=='tbody': self.in_body=False
 
@@ -40,6 +40,17 @@ class ExamplesTest(unittest.TestCase):
             self.assertEqual(parser.external,0,mode)
             for lang in LANGUAGES:
                 self.assertIn(panel,toolpage(lang,tool))
+
+    def test_country_first_demo_metrics(self):
+        for mode in ('ideas','volume','difficulty','leads','domain'):
+            panel=example_panel(mode)
+            first=panel.index('class="metric ')
+            self.assertTrue(panel[first:].startswith('class="metric metric-country"'),mode)
+            self.assertEqual(panel.count('class="metric metric-country"'),1,mode)
+            expected='uy' if mode=='domain' else 'us'
+            self.assertIn(f'/assets/flags/{expected}.svg',panel)
+        for mode in ('links','serp','meta','density','robots','sitemap'):
+            self.assertNotIn('class="metric metric-country"',example_panel(mode),mode)
 
     def test_local_demo_contact_design(self):
         panel=example_panel('leads')
