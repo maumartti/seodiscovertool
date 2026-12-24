@@ -6,9 +6,15 @@ function context(mode){
  const document={documentElement:{lang:'en'},getElementById:id=>id==='result-content'?node:null,querySelector:s=>s==='[data-tool]'?{dataset:{tool:mode}}:null};
  const ctx=vm.createContext({document,location:{search:''},console,URL,URLSearchParams,SEO_FLAGS:['us','uy']});
  vm.runInContext(source.replace("if(mode==='domain'){\n const params=new URLSearchParams(location.search);","if(false){\n const params=new URLSearchParams(location.search);"),ctx);
- vm.runInContext('show=(html,text,file)=>{globalThis.rendered=html;globalThis.exportText=text;globalThis.exportName=file};',ctx);
+ vm.runInContext('globalThis.actualShow=show;show=(html,text,file)=>{globalThis.rendered=html;globalThis.exportText=text;globalThis.exportName=file};',ctx);
  return ctx;
 }
+const demoContext=context('ideas'),demoNodes=Object.fromEntries(['example-results','results','result-content','copy','download'].map(id=>[id,{hidden:id==='results',querySelectorAll:()=>[]}]));
+demoContext.document.getElementById=id=>demoNodes[id]||null;
+vm.runInContext("actualShow('<p>Live fixture</p>','test','real.csv')",demoContext);
+assert.equal(demoNodes['example-results'].hidden,true);
+assert.equal(demoNodes.results.hidden,false);
+assert.equal(demoNodes['result-content'].innerHTML,'<p>Live fixture</p>');
 const country={name:'United States',iso:'US'};
 const domain=context('domain');
 domain.report={domain:'example.com',country,languageName:'English',cost:.1132,sections:{overview:{organic:{etv:200,count:10,pos_1:2}},summary:{rank:15,backlinks:25,referring_domains:5},keywords:{items:[{keyword:'sample',position:3,volume:100,url:'https://example.com/'}]},backlinks:{items:[{url_from:'https://other.example',url_to:'https://example.com',anchor:'<script>alert(1)</script>',dofollow:true}]},referrers:{items:[]}},errors:{competitors:40000}};

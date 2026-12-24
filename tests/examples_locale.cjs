@@ -1,0 +1,60 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ try{
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
+ const base=process.env.PREVIEW_URL||'http://127.0.0.1:8765';
+ let researchCalls=0;
+ await context.route('**/api.php',route=>{researchCalls++;return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,plan:'admin',total:1,items:[{keyword:'real-result-fixture',volume:1234,kd:15,cpc:2.2,ads:'LOW',intent:'commercial',history:[]}]})})});
+ await context.route('**/account.php*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,role:'admin',user:{role:'admin',email:'admin@example.com'}})}));
+ const slugs=['keyword-research-tool','keyword-volume-checker','keyword-difficulty-checker','domain-overview','backlink-checker','local-seo-lead-finder','serp-preview-tool','meta-tag-generator','keyword-density-checker','robots-txt-generator','sitemap-generator'];
+ for(const slug of slugs){
+  await page.goto(base+'/'+slug+'/');
+  const panel=page.locator('#example-results');
+  assert.equal(await panel.isVisible(),true,slug);
+  assert.equal(await panel.locator('tbody tr').count(),10,slug);
+  assert.equal(await panel.getAttribute('lang'),'en',slug);
+  assert.match(await panel.innerText(),/Illustrative data only/);
+  assert.equal(await page.locator('#results').isHidden(),true);
+ }
+ assert.equal(researchCalls,0,'Opening demo pages must not call research API');
+ await page.goto(base+'/keyword-research-tool/');
+ await page.locator('.lang-picker summary').click();
+ await page.locator('[data-site-language="es"]').click();
+ await page.waitForURL(base+'/es/keyword-research-tool/');
+ assert.equal(await page.locator('html').getAttribute('lang'),'es');
+ assert.match(await page.locator('#example-results').innerText(),/project management software/);
+ await page.locator('.side a[href="/es/domain-overview/"]').click();
+ await page.waitForURL(base+'/es/domain-overview/');
+ await page.goto(base+'/backlink-checker/?domain=taskflow.example&view=referrers#example-results');
+ await page.waitForURL(base+'/es/backlink-checker/?domain=taskflow.example&view=referrers#example-results');
+ assert.equal(await page.locator('#domain').inputValue(),'taskflow.example');
+ assert.equal(await page.locator('#list-type').inputValue(),'referrers');
+ const tab=await context.newPage();
+ await tab.goto(base+'/keyword-research-tool/');
+ await tab.waitForURL(base+'/es/keyword-research-tool/');
+ await tab.locator('#example-results').scrollIntoViewIfNeeded();
+ await tab.screenshot({path:'/tmp/seodemo-example.png'});
+ await tab.close();
+ await page.locator('.lang-picker summary').click();
+ await page.locator('[data-site-language="fr"]').click();
+ await page.waitForURL(base+'/fr/backlink-checker/?domain=taskflow.example&view=referrers#example-results');
+ await page.locator('.lang-picker summary').click();
+ await page.locator('[data-site-language="en"]').click();
+ await page.waitForURL(base+'/backlink-checker/?domain=taskflow.example&view=referrers#example-results');
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ await page.goto(base+'/keyword-research-tool/');
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ await page.locator('#keyword').fill('test');
+ await page.locator('#submit-tool').click();
+ await page.locator('#results').waitFor({state:'visible'});
+ assert.equal(await page.locator('#example-results').isHidden(),true);
+ assert.match(await page.locator('#result-content').innerText(),/real-result-fixture/);
+ assert.equal(researchCalls,1);
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(base+'/local-seo-lead-finder/');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+ console.log('PASS: 11 demo tools, no research on load, saved locale across pages/tabs, query/hash preservation, live replacement, mobile overflow.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

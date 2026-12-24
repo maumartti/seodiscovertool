@@ -10,7 +10,10 @@ const assert=require('node:assert/strict');
  await page.screenshot({path:'/tmp/seo-home.png',fullPage:true});
  await page.locator('.lang-picker summary').click();await page.locator('.lang-options a[hreflang="es"]').click();assert.equal(await page.locator('html').getAttribute('lang'),'es');
  await page.locator('a.toolcard[href="/es/keyword-density-checker/"]').click();
- await page.locator('#content').fill('hola hola mundo');await page.locator('#submit-tool').click();assert.match(await page.locator('#result-content').innerText(),/66.67%/);
+ await page.locator('#content').fill('hola hola mundo');await page.locator('#submit-tool').click();assert.match(await page.locator('#result-content').innerText(),/66.67%/);assert.equal(await page.locator('#example-results').isHidden(),true);
+ await page.goto(base+'/keyword-research-tool/');await page.waitForURL('**/es/keyword-research-tool/');assert.equal(await page.locator('html').getAttribute('lang'),'es');
+ assert.equal(await page.locator('#example-results tbody tr').count(),10);assert.equal(await page.locator('#example-results').getAttribute('lang'),'en');
+ await page.locator('.lang-picker summary').click();await page.locator('.lang-options a[hreflang="en"]').click();await page.waitForURL('**/keyword-research-tool/');assert.equal(await page.locator('html').getAttribute('lang'),'en');
  await page.goto(base+'/serp-preview-tool/');await page.locator('#page-title').fill('My test');await page.locator('#description').fill('A preview');await page.locator('#submit-tool').click();assert.equal(await page.locator('.resulttitle').innerText(),'My test');
  await page.goto(base+'/meta-tag-generator/');await page.locator('#page-title').fill('<hello>');await page.locator('#submit-tool').click();assert.match(await page.locator('.output').innerText(),/&lt;hello&gt;/);
  await page.goto(base+'/robots-txt-generator/');await page.locator('#paths').fill('/admin/');await page.locator('#submit-tool').click();assert.match(await page.locator('.output').innerText(),/Disallow: \/admin\//);
@@ -21,6 +24,7 @@ const assert=require('node:assert/strict');
  await page.screenshot({path:'/tmp/seo-tool.png',fullPage:true});
  for(const locale of ['de','fr','it','pt']){await page.goto(base+'/'+locale+'/keyword-research-tool/');assert.equal(await page.locator('html').getAttribute('lang'),locale);assert.equal(await page.locator('#language').inputValue(),locale);assert.equal(await page.locator('link[rel=alternate][hreflang]').count(),7);}
 
+ await page.locator('.lang-picker summary').click();await page.locator('.lang-options a[hreflang="en"]').click();await page.waitForURL('**/keyword-research-tool/');
  await page.goto(base+'/keyword-volume-checker/');await page.locator('#keyword').fill('test keyword');await page.locator('#submit-tool').click();await page.locator('#results').waitFor();assert.equal(await page.locator('.volume-chart').count(),1);assert.match(await page.locator('#result-content').innerText(),/Monthly search history/);
  await page.goto(base+'/keyword-difficulty-checker/');await page.locator('#keyword').fill('test keyword');await page.locator('#submit-tool').click();await page.locator('#results').waitFor();assert.equal(await page.locator('.difficulty-band').count(),3);await page.locator('[data-kd-filter="51–100"]').click();assert.equal(await page.locator('#result-content tbody tr').count(),0);await page.locator('#show-all-kd').click();assert.equal(await page.locator('#result-content tbody tr').count(),1);
  await page.unroute('**/api.php');
@@ -41,6 +45,7 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/local-seo-lead-finder/');await page.locator('#term').fill('dentists');await page.locator('#city').fill('Montevideo');await page.locator('#submit-tool').click();await page.locator('#results').waitFor();assert.equal(await page.locator('.lead-table tbody tr').count(),2);await page.locator('#lead-filter').selectOption('no-site');assert.equal(await page.locator('.lead-table tbody tr').count(),1);await page.locator('#lead-filter').selectOption('all');await page.screenshot({path:'/tmp/seo-leads.png',fullPage:true});
  const [reportTab]=await Promise.all([page.context().waitForEvent('page'),page.locator('.lead-table a.button').click()]);await reportTab.waitForLoadState();assert.equal(await reportTab.locator('#domain').inputValue(),'example.com');await reportTab.close();
  for(const lang of ['es','de','fr','it','pt'])for(const slug of ['domain-overview','backlink-checker','local-seo-lead-finder']){await page.goto(base+'/'+lang+'/'+slug+'/');assert.equal(await page.locator('html').getAttribute('lang'),lang);assert.equal(await page.locator('#access').count(),0);}
+ await page.locator('.lang-picker summary').click();await page.locator('.lang-options a[hreflang="en"]').click();
  await page.setViewportSize({width:390,height:844});await page.goto(base+'/');await page.screenshot({path:'/tmp/seo-mobile.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
  await page.locator('.mobilemenu').click();assert.equal(await page.locator('.mobilemenu').getAttribute('aria-expanded'),'true');

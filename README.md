@@ -14,7 +14,7 @@ Multilingual English, Spanish, German, French, Italian and Portuguese website an
 - No credit card or signup for browser tools. Live data includes a limited two-search guest trial and account-based Free/Pro quotas; automated payments are not yet available.
 
 ## Local visual preview (no paid API)
-Run `python3 build.py` and then `python3 -m http.server 8080 --directory public`. Open http://localhost:8080. Static preview does not execute PHP; free browser tools work. The dashboard on the home is explicitly illustrative, not a live dataset. Live report charts use the bundled dependency-free Canvas renderer, with HTML fallbacks and hover/keyboard values.
+Run `python3 build.py` and then `python3 -m http.server 8080 --directory public`. Open http://localhost:8080. Static preview does not execute PHP; free browser tools work. The dashboard on the home and ten English-only example rows on each of the 11 tool pages are explicitly illustrative; they are generated from static fixtures, perform no provider calls, consume no quota, and are hidden when actual results appear. The language selector remembers the last chosen interface language in localStorage; direct default-English routes respect it, while explicitly localized URLs remain independently indexable. Live report charts use the bundled dependency-free Canvas renderer, with HTML fallbacks and hover/keyboard values.
 
 ## Ubuntu deployment
 Existing Apache document root: `/var/www/seodiscovertool`; keep the Git checkout outside the document root. Requires Python 3, rsync, OpenSSL, PHP 8.3 FPM with cURL and PDO SQLite, Apache rewrite and AllowOverride All.

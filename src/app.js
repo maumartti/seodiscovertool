@@ -161,7 +161,7 @@ function checkResearchResponse(response,data){
   throw Object.assign(Error(apiError(data)),{cta:researchCta(data.error_code,data.plan)});
  }
 }
-function show(html,text='',file='result.txt'){hideMetricTooltip();$('results').hidden=false;$('result-content').innerHTML=html;globalThis.SEOCharts?.render($('result-content'));bindBubbleCharts($('result-content'));$('result-content').querySelectorAll('[data-upgrade]').forEach(b=>b.addEventListener('click',()=>openUpgrade(b.dataset.upgrade)));output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
+function show(html,text='',file='result.txt'){hideMetricTooltip();const demo=$('example-results');if(demo)demo.hidden=true;$('results').hidden=false;$('result-content').innerHTML=html;globalThis.SEOCharts?.render($('result-content'));bindBubbleCharts($('result-content'));$('result-content').querySelectorAll('[data-upgrade]').forEach(b=>b.addEventListener('click',()=>openUpgrade(b.dataset.upgrade)));output=text;filename=file;$('copy').hidden=!text;$('download').hidden=!text}
 function code(text,file){show('<pre class="output">'+esc(text)+'</pre>',text,file)}
 function status(msg,err=false,cta=null){
  const node=$('status');if(!node)return;
