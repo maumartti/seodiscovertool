@@ -48,6 +48,8 @@ class ExamplesTest(unittest.TestCase):
         self.assertEqual(panel.count('class="lead-map-link demo-contact"'),10)
         self.assertEqual(panel.count('class="whatsapp-link demo-contact"'),10)
         self.assertEqual(panel.count('class="lead-phone demo-contact"'),10)
+        self.assertEqual(panel.count('class="whatsapp-icon"'),10)
+        self.assertEqual(panel.count('Open in Maps'),10)
         self.assertIn('social-chip social-fb demo-contact',panel)
         self.assertIn('social-chip social-ig demo-contact',panel)
         self.assertNotIn('href=',panel)

@@ -173,9 +173,9 @@ def panel_contents(mode):
             fb = social_icon('Facebook','fb','f')
             ig = social_icon('Instagram','ig')
             social = Html('<div class="social-list">'+(fb+ig if i%3==0 else fb if i%3==1 else '—')+'</div>')
-            business = Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small><span class="lead-map-link demo-contact" title="Demo only"><span class="lead-map-icon" aria-hidden="true"></span> Map</span>')
+            business = Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small><span class="lead-map-link demo-contact" title="Demo only">Open in Maps <span class="lead-map-icon" aria-hidden="true"></span></span>')
             phone = Html(f'<span class="lead-phone demo-contact" title="Demo number">+1 202-555-01{i:02}</span>')
-            whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only">Try WhatsApp</span>')
+            whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only"><span class="whatsapp-icon" aria-hidden="true"></span>Try WhatsApp</span>')
             return (business, phone, whatsapp, site, email, social)
         return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')]) + table(
             ['Business','Phone','WhatsApp','Website','Email','Social profiles'],

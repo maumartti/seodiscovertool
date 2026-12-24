@@ -459,7 +459,7 @@ function leadPhone(r,country){
 function leadWhatsApp(r,country){
  const {phone,international}=leadPhoneParts(r.phone,country);
  if(!phone)return '—';
- const label=esc(t('Try WhatsApp','Probar WhatsApp'));
+ const label='<span class="whatsapp-icon" aria-hidden="true"></span>'+esc(t('Try WhatsApp','Probar WhatsApp'));
  const note=esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'));
  return international?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+note+'">'+label+'</a>':'<span class="whatsapp-link whatsapp-unavailable" title="'+esc(t('International phone number unavailable','Número internacional no disponible'))+'">'+label+'</span>';
 }
@@ -468,7 +468,7 @@ function leadMap(r,data){
  if(!r.name||!query)return '';
  const params=new URLSearchParams({api:'1',query});
  if(typeof r.maps_place_id==='string'&&r.maps_place_id.length<500&&/^[a-zA-Z0-9_-]+$/.test(r.maps_place_id))params.set('query_place_id',r.maps_place_id);
- return '<a class="lead-map-link" href="https://www.google.com/maps/search/?'+esc(params.toString())+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('Open in Google Maps','Abrir en Google Maps'))+'"><span class="lead-map-icon" aria-hidden="true"></span> '+esc(t('Map','Mapa'))+'</a>';
+ return '<a class="lead-map-link" href="https://www.google.com/maps/search/?'+esc(params.toString())+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('Open in Google Maps','Abrir en Google Maps'))+'">'+esc(t('Open in Maps','Abrir en mapa'))+' <span class="lead-map-icon" aria-hidden="true"></span></a>';
 }
 function leadWebsite(url,label){
  try{const u=new URL(url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(label||u.hostname)+'</a>'}catch{}
