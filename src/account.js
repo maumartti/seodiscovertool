@@ -59,7 +59,7 @@
   let modeRegister=register,busy=false;
   const draw=()=>{
    const title=modeRegister?tr('Create your free account','Crea tu cuenta gratis'):tr('Welcome back','Bienvenido de nuevo');
-   const intro=modeRegister?(reason==='guest_preview'?tr('Unlock more keyword ideas for free','Desbloquea más ideas de palabras clave gratis'):tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.')):tr('Sign in to use live SEO data.','Inicia sesión para usar datos SEO en vivo.');
+   const intro=modeRegister?(reason==='guest_preview'?tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.'):tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.')):tr('Sign in to use live SEO data.','Inicia sesión para usar datos SEO en vivo.');
    dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+e(tr('Close','Cerrar'))+'">×</button><div class="auth-heading"><span class="auth-brand">'+authIcon('brand')+'</span><div><h2 id="auth-title">'+e(title)+'</h2><p>'+e(intro)+'</p></div></div><div id="auth-feedback" role="status" aria-live="polite"></div><form class="auth-form">'+(modeRegister?field('name',tr('Full name','Nombre completo'),'text','name','maxlength="100"'):'')+field('email',tr('Email','Correo electrónico'),'email','email','maxlength="254"')+field('password',tr('Password','Contraseña'),'password',modeRegister?'new-password':'current-password','maxlength="72"'+(modeRegister?' minlength="12"':''))+(modeRegister?'<p class="auth-help">'+e(tr('At least 12 characters','Al menos 12 caracteres'))+'</p><label class="checkline auth-consent"><input name="marketing" type="checkbox">'+e(tr('Send me product news and offers (optional).','Enviarme novedades y ofertas (opcional).'))+'</label>':'')+'<button type="submit" class="button auth-submit">'+e(modeRegister?tr('Create free account','Crear cuenta gratis'):tr('Sign in','Iniciar sesión'))+' →</button></form><div class="auth-social" '+(googleAvailable===false?'hidden':'')+'><div class="account-divider"><span>'+e(tr('or continue with','o continúa con'))+'</span></div><a class="google-button" href="/account.php?'+e(new URLSearchParams({action:'google',lang,return:here}))+'"><img class="google-g" src="/assets/google-g.svg" width="24" height="24" alt="">'+e(tr('Continue with Google','Continuar con Google'))+'</a></div><p class="auth-legal">'+e(tr('Usage limits apply.','Se aplican límites de uso.'))+' <a href="'+prefix+'/terms/">'+e(tr('Beta terms','Términos de beta'))+'</a> · <a href="'+prefix+'/privacy/">'+e(tr('Privacy','Privacidad'))+'</a></p><div class="auth-switch">'+e(modeRegister?tr('Already have an account?','¿Ya tienes cuenta?'):tr('New here?','¿Eres nuevo?'))+' <button class="auth-switch-button" type="button">'+e(modeRegister?tr('Sign in','Iniciar sesión'):tr('Create account','Crear cuenta'))+'</button></div><a class="auth-full-page" href="'+e(modeRegister?signup():accountLink)+'">'+e(tr('Open account page','Abrir página de cuenta'))+' →</a>';
    const form=dialog.querySelector('form'),pw=form.elements.password,toggle=dialog.querySelector('.auth-password-toggle'),close=dialog.querySelector('.upgrade-close');
    close.addEventListener('click',()=>{if(!busy)dialog.close()});
@@ -95,7 +95,21 @@
  });
  function nav(user,guest=null){
   globalThis.SEOAccount=user;globalThis.SEOGuest=guest;
-  document.querySelectorAll('.plan-inline').forEach(a=>{a.hidden=!!user;});
+  document.querySelectorAll('.plan-inline').forEach(card=>{
+   card.hidden=!!user&&user.role!=='free';
+   if(card.hidden)return;
+   const pro=user?.role==='free',heading=card.querySelector('.conversion-title'),detail=card.querySelector('.conversion-detail'),link=card.querySelector('a');
+   if(!heading||!detail||!link)return;
+   card.className='conversion-card conversion-'+(pro?'pro':'free conversion-invitation')+' field full plan-inline';
+   heading.textContent=pro?tr('Go further with Pro','Llega más lejos con Pro'):tr('More searches with your free account','Más búsquedas con tu cuenta gratis');
+   detail.textContent=pro?card.dataset.proDetail:tr('No credit card required','No requiere tarjeta de crédito');
+   link.href=pro?proLink:registerLink;
+   link.textContent=(pro?tr('View Pro plan','Ver plan Pro'):tr('Create free account','Crear cuenta gratis'))+' →';
+  });
+  document.querySelectorAll('[data-account-promotion]').forEach(link=>{
+   link.href=!user?registerLink:user.role==='free'?proLink:base;
+   link.textContent=(!user?tr('Create free account','Crear cuenta gratis'):user.role==='free'?tr('View Pro plan','Ver plan Pro'):tr('My account','Mi cuenta'))+' →';
+  });
   const limit=$('limit');if(limit){const cap=['admin','pro'].includes(user?.role)?100:user?.role==='free'?20:10;if(Number(limit.value)>cap)limit.value=String(cap);}
   if($('account-nav')){$('account-nav').href=user?base:accountLink;$('account-nav').textContent=user?tr('My account','Mi cuenta'):tr('Sign in','Iniciar sesión')}
   const notice=$('tool-account');if(!notice)return;

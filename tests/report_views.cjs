@@ -122,7 +122,7 @@ assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 leads.data.available_count=50;leads.data.plan='pro';vm.runInContext('leadsView(data)',leads);
 assert.match(leads.rendered,/lead-49/);assert.match(leads.exportText,/lead-49/);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 leads.data.plan='guest';vm.runInContext('leadsView(data)',leads);
-assert.match(leads.rendered,/View more with Pro/);assert.doesNotMatch(leads.rendered,/lead-10/);
+assert.match(leads.rendered,/Create free account/);assert.match(leads.rendered,/locked-results-free/);assert.match(leads.rendered,/data-upgrade="guest_preview"/);assert.doesNotMatch(leads.rendered,/View more with Pro/);assert.doesNotMatch(leads.rendered,/lead-10/);
 vm.runInContext("leadFilter='phone';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);assert.equal(leads.exportText,'');
 leads.data.items=[{name:'  =1+1',phone:'+12025550123',website:'javascript:alert(1)',socials:{Instagram:'javascript:alert(1)'},emails:['sales@business.example']}];
 vm.runInContext('leadFilter="all";leadsView(data)',leads);
@@ -139,10 +139,13 @@ for(const key of ['volume','kd','cpc','ads','intent','trend']) assert.ok(ideas.r
 assert.doesNotMatch(leads.rendered,/class="metric-info"/);
 links.report.plan='guest';links.report.list_type='backlinks';links.report.offset=0;
 vm.runInContext('linksReportView(report)',links);
-assert.match(links.rendered,/View more with Pro/);assert.match(links.rendered,/data-upgrade="pro_preview"/);assert.doesNotMatch(links.rendered,/test-5|data-link-offset=/);
+assert.match(links.rendered,/Create free account/);assert.match(links.rendered,/data-upgrade="guest_preview"/);assert.doesNotMatch(links.rendered,/View more with Pro|test-5|data-link-offset=/);
 links.modalReason=null;
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'guest',error_code:'guest_limit',error:'trial used'})",links));
 assert.equal(links.modalReason,'guest_limit');
+assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'guest',error_code:'pro_preview',error:'gate'})",links));
+assert.equal(links.modalReason,'guest_preview');
+assert.equal(vm.runInContext("researchCta('pro_preview','guest').variant",links),'free');
 assert.equal(vm.runInContext("isFreePlan({plan:'guest'})",links),true);
 const trial=context('ideas');trial.location.pathname='/keyword-research-tool/';
 const dialog={open:false,innerHTML:'',setAttribute(){},querySelector(){return {addEventListener(){}}},showModal(){this.open=true}};
@@ -156,7 +159,7 @@ assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/upgrade-mod
 
 // Dropdown gating mirrors the server: 10 for guests, 20 for Free, 50/100 for Pro.
 for(const [role,requested,expectedCap,reason] of [
- [undefined,10,10,null],[undefined,20,10,'guest_preview'],[undefined,50,10,'pro_preview'],
+ [undefined,10,10,null],[undefined,20,10,'guest_preview'],[undefined,50,10,'guest_preview'],['guest',100,10,'guest_preview'],
  ['free',10,20,null],['free',20,20,null],['free',100,20,'pro_preview'],
  ['pro',50,100,null],['admin',100,100,null]
 ]){
@@ -165,7 +168,7 @@ for(const [role,requested,expectedCap,reason] of [
  assert.equal(gate.cap,expectedCap);assert.equal(gate.reason,reason);
 }
 dialog.open=false;vm.runInContext("openUpgrade('guest_preview')",trial);
-assert.match(dialog.innerHTML,/Unlock more keyword ideas for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
+assert.match(dialog.innerHTML,/Keep researching for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
 // A persistent CTA must survive dismissing the modal and lead directly to the correct form.
 const notice={className:'',innerHTML:'',textContent:''};
 trial.document.getElementById=id=>id==='status'?notice:null;

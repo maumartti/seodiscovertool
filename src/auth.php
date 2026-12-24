@@ -207,7 +207,7 @@ function keywordIdeaLimit(string $role): int {
 }
 function keywordIdeaGate(string $role,int $requested): ?string {
     if($requested<=keywordIdeaLimit($role))return null;
-    return $role==='guest'&&$requested<=FREE_KEYWORD_IDEAS?'guest_preview':'pro_preview';
+    return $role==='guest'?'guest_preview':'pro_preview';
 }
 function isGuestRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='guest';}
 function isFreeRequest(): bool {return in_array($GLOBALS['seoRequestRole']??null,['guest','free'],true);}

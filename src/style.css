@@ -473,3 +473,13 @@
 .locked-results{display:grid;grid-template-columns:minmax(0,1fr)}
 .locked-preview-rows,.locked-results-overlay{grid-area:1/1;min-width:0}
 .locked-results-overlay{position:relative;inset:auto}
+
+/* Guests get a vivid registration invitation, never an unsolicited Pro upsell. */
+.conversion-free.conversion-invitation{background:linear-gradient(118deg,#153e76,#1d69af 62%,#168d9a);border-color:#367eb5;color:#fff;box-shadow:0 7px 22px #135c9326}
+.conversion-invitation::before{background:radial-gradient(ellipse at 95% 8%,#b7f5e33b,transparent 45%),repeating-radial-gradient(circle at 93% 90%,transparent 0 24px,#d9f9ff27 25px 26px,transparent 27px 43px)}
+.conversion-invitation .conversion-icon,.locked-results-free .locked-mini-icon{background:linear-gradient(135deg,#d9fff5,#9ce6e9);color:#236977;border-color:#d7fffa}
+.conversion-invitation .conversion-copy p{color:#dcf4ff}
+.conversion-invitation .conversion-button,.locked-results-promo.locked-results-free>.button{background:#fff;color:#164d80;box-shadow:0 6px 16px #12396042}
+.conversion-invitation .conversion-button:hover,.locked-results-promo.locked-results-free>.button:hover{background:#e9fcf8;color:#13596a}
+.locked-results-promo.locked-results-free{background:linear-gradient(118deg,#153e76,#1d69af 62%,#168d9a);border-color:#4696b5}
+.locked-results-free .locked-results-message p{color:#e0f6ff}
