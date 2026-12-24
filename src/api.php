@@ -45,7 +45,7 @@ try {
 $mode = $in['mode'] ?? '';
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
 try{assertDailyQueryAvailable($user);}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
-if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Extended link reports require Pro.','Los informes ampliados de enlaces requieren Pro.',isGuestRequest()?'guest_preview':'pro_preview');
+if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Extended link reports require Pro.','Los informes ampliados de enlaces requieren Pro.','pro_preview');
 if ($mode==='links') {
     if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
     require_once __DIR__.'/domain-report.php';
@@ -92,7 +92,10 @@ if ($mode==='ideas') {
     $endpoint=$source==='labs'?'keyword_ideas':'keywords_for_keywords';
     $limit=$in['limit']??10; $min=$in['minvol']??0; $max=$in['maxkd']??100;
     if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
-    if(isFreeRequest())$limit=min($limit,FREE_KEYWORD_IDEAS);
+    // Reject a locked tier before any paid API call or quota consumption.
+    $gate=keywordIdeaGate($role,$limit);
+    if($gate==='guest_preview')fail(403,'Create a free account to search up to 20 keyword ideas.','Crea una cuenta gratis para buscar hasta 20 ideas de palabras clave.',$gate);
+    if($gate==='pro_preview')fail(403,'Pro is required for 50 or 100 keyword ideas.','Se requiere Pro para 50 o 100 ideas de palabras clave.',$gate);
     if ($source==='labs') {
         $task['limit']=$limit; $filters=[];
         if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
@@ -111,7 +114,7 @@ $lock=@fopen($dir.'/budget.lock','c');
 if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
 if($cacheEnabled&&is_file($cachePath)&&time()-filemtime($cachePath)<86400){
     $cached=json_decode((string)file_get_contents($cachePath),true);
-    if(is_array($cached)&&($cached['ok']??false)){ consumeCurrentQuery(); $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
+    if(is_array($cached)&&($cached['ok']??false)){ if($mode==='ideas')$cached['items']=array_slice($cached['items']??[],0,$limit); consumeCurrentQuery(); $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
 }
 $day=gmdate('Y-m-d');
 $ledger=$dir.'/budget-'.$day.'.json';
@@ -159,6 +162,7 @@ if ($source==='google_ads') {
     }
     $total=$result['total_count']??count($items);
 }
+if($mode==='ideas')$items=array_slice($items,0,$limit);
 $out=['ok'=>true,'items'=>$items,'total'=>$total,'cost'=>$cost,'cached'=>false,'source'=>$source];
 if($cacheEnabled) @file_put_contents($cachePath,json_encode($out,JSON_INVALID_UTF8_SUBSTITUTE),LOCK_EX);
 respond(200,$out);

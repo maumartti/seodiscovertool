@@ -96,4 +96,16 @@ assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
 dialog.open=false;vm.runInContext("openUpgrade('pro_preview')",trial);
 assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
 
+// Dropdown gating mirrors the server: 10 for guests, 20 for Free, 50/100 for Pro.
+for(const [role,requested,expectedCap,reason] of [
+ [undefined,10,10,null],[undefined,20,10,'guest_preview'],[undefined,50,10,'pro_preview'],
+ ['free',10,20,null],['free',20,20,null],['free',100,20,'pro_preview'],
+ ['pro',50,100,null],['admin',100,100,null]
+]){
+ trial.role=role;trial.requested=requested;
+ const gate=vm.runInContext('keywordLimitGate(role,requested)',trial);
+ assert.equal(gate.cap,expectedCap);assert.equal(gate.reason,reason);
+}
+dialog.open=false;vm.runInContext("openUpgrade('guest_preview')",trial);
+assert.match(dialog.innerHTML,/Unlock 20 keyword ideas for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
 console.log('PASS: report views, guest and free previews, registration prompt and plan-specific notices.');

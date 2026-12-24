@@ -8,7 +8,9 @@ const GUEST_DAILY_BUDGET_MICROS=500000;
 const FREE_COHORT_LIMIT=50;
 const FREE_DAILY_QUERIES=7;
 const PRO_DAILY_QUERIES=200;
+const GUEST_KEYWORD_IDEAS=10;
 const FREE_KEYWORD_IDEAS=20;
+const PRO_KEYWORD_IDEAS=100;
 const FREE_LINK_ROWS=5;
 const FREE_DOMAIN_KEYWORDS=5;
 const FREE_COMPETITORS=3;
@@ -199,6 +201,13 @@ function settleUserBudget(array $user,float $reserve,float $actual): void {
     // Keep the day on which the request started, even if it crosses midnight UTC.
     $day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');$role=$GLOBALS['seoRequestRole']??roleFor($user);
     accountDb()->prepare('UPDATE usage SET micros=MAX(0,micros+?),free_micros=MAX(0,free_micros+?) WHERE user_id=? AND day=?')->execute([$delta,$role==='free'?$delta:0,(int)$user['id'],$day]);
+}
+function keywordIdeaLimit(string $role): int {
+    return match($role){'admin','pro'=>PRO_KEYWORD_IDEAS,'free'=>FREE_KEYWORD_IDEAS,default=>GUEST_KEYWORD_IDEAS};
+}
+function keywordIdeaGate(string $role,int $requested): ?string {
+    if($requested<=keywordIdeaLimit($role))return null;
+    return $role==='guest'&&$requested<=FREE_KEYWORD_IDEAS?'guest_preview':'pro_preview';
 }
 function isGuestRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='guest';}
 function isFreeRequest(): bool {return in_array($GLOBALS['seoRequestRole']??null,['guest','free'],true);}

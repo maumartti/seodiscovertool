@@ -30,6 +30,11 @@ foreach(['free','pro'] as $role){
 }
 check(publicResearchData(['cost'=>0.0132],'admin')['cost']===0.0132,'admin report cost retained');
 check(FREE_LINK_ROWS===5&&FREE_KEYWORD_IDEAS===20&&FREE_LOCAL_BUSINESSES===10,'free preview limits');
+check(keywordIdeaLimit('guest')===10&&keywordIdeaLimit('free')===20&&keywordIdeaLimit('pro')===100,'keyword tier limits');
+check(keywordIdeaGate('guest',10)===null&&keywordIdeaGate('guest',20)==='guest_preview','guest keyword registration gate');
+check(keywordIdeaGate('guest',50)==='pro_preview'&&keywordIdeaGate('guest',100)==='pro_preview','guest premium tier gate');
+check(keywordIdeaGate('free',20)===null&&keywordIdeaGate('free',50)==='pro_preview'&&keywordIdeaGate('free',100)==='pro_preview','registered tier gate');
+check(keywordIdeaGate('pro',100)===null&&keywordIdeaGate('admin',100)===null,'pro and admin full tier');
 check(reserveUserBudget($free,.30),'reserve $0.30');
 check(!reserveUserBudget($free,.30),'monthly cap');
 settleUserBudget($free,.30,.114);check(usageTotals((int)$free['id'])['micros']===114000,'settlement');

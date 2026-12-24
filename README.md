@@ -3,7 +3,7 @@
 Multilingual English, Spanish, German, French, Italian and Portuguese website and account-based SEO research beta. PHP 8.3 backend and dependency-free HTML/CSS/JS. Python 3 generates 90 indexable HTML pages, canonical/hreflang tags, robots.txt and sitemap.xml.
 
 ## Features
-- Keyword Explorer (DataForSEO Keyword Ideas, source filters, up to 100 results).
+- Keyword Explorer (DataForSEO Keyword Ideas, source filters; 10 ideas for guests, 20 for registered Free, 50 or 100 for Pro/admin per search).
 - Keyword Volume Checker: 12-month trend, peak month, available-month average and history CSV.
 - Keyword Difficulty Checker: KD distribution, local filters and prioritized low-KD keywords. Both use Keyword Overview, up to 10 exact terms.
 - Domain Overview: global authority, backlinks and referring domains, plus country/language organic and paid visibility, rankings and competitors. Five-link previews for backlinks and referring domains, with direct links to the detailed report. Six bounded requests, estimated $0.114, $0.30 conservative reserve; individual sections can be unavailable.

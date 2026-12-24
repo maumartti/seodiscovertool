@@ -29,7 +29,7 @@
  }
  function nav(user,guest=null){
   globalThis.SEOAccount=user;globalThis.SEOGuest=guest;
-  const limit=$('limit');if(limit){for(const option of limit.options)option.textContent=option.value+((!user||user.role==='free')&&Number(option.value)>20?' · Pro':'');if((!user||user.role==='free')&&Number(limit.value)>20)limit.value='20';}
+  const limit=$('limit');if(limit){const cap=['admin','pro'].includes(user?.role)?100:user?.role==='free'?20:10;if(Number(limit.value)>cap)limit.value=String(cap);}
   if($('account-nav')){$('account-nav').href=user?base:accountLink;$('account-nav').textContent=user?tr('My account','Mi cuenta'):tr('Sign in','Iniciar sesión')}
   const notice=$('tool-account');if(!notice)return;
   if(!user){
