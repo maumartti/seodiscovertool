@@ -40,16 +40,47 @@ function analyticsCountry(string $ip): string {
         return $row&&strcmp($hex,$row['hi'])<=0&&preg_match('/^[A-Z]{2}$/D',$row['country'])?$row['country']:'';
     }catch(Throwable $e){return '';}
 }
-function analyticsVisitor(): string {
+// Only the verified Google identity configured as the owner is excluded.
+function analyticsOwnerId(PDO $accounts): int {
+    $email=adminEmail();if($email==='')return 0;
+    $q=$accounts->prepare("SELECT id FROM users WHERE verified=1 AND COALESCE(google_sub,'')<>'' AND lower(email)=? LIMIT 1");
+    $q->execute([$email]);return (int)$q->fetchColumn();
+}
+function analyticsExistingVisitor(): ?string {
+    $token=$_COOKIE['SDT_VISIT']??'';
+    if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))return null;
     $secret=accountConfig('guest.hash-key');
     if(!preg_match('/^[a-f0-9]{64}$/D',$secret))throw new RuntimeException('Analytics key is unavailable');
-    $token=$_COOKIE['SDT_VISIT']??'';
-    if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token)){
-        $token=bin2hex(random_bytes(32));
-        setcookie('SDT_VISIT',$token,['expires'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
-        $_COOKIE['SDT_VISIT']=$token;
-    }
     return hash_hmac('sha256','analytics:'.$token,$secret);
+}
+function analyticsVisitor(): string {
+    $visitor=analyticsExistingVisitor();if($visitor!==null)return $visitor;
+    $token=bin2hex(random_bytes(32));
+    setcookie('SDT_VISIT',$token,['expires'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+    $_COOKIE['SDT_VISIT']=$token;
+    $visitor=analyticsExistingVisitor();
+    if($visitor===null)throw new RuntimeException('Analytics key is unavailable');
+    return $visitor;
+}
+// Remove previously tracked owner sessions and their daily visitor rows. Never match by IP:
+// unrelated customers may share a network. During sign-in, discard a matching guest session too.
+function analyticsExcludeOwner(PDO $db,int $owner,?string $visitor=null): void {
+    if($owner<=0)return;
+    $db->beginTransaction();
+    try{
+        $db->prepare('DELETE FROM visitor_days WHERE visitor IN (SELECT visitor FROM visitors WHERE user_id=?)')->execute([$owner]);
+        $db->prepare('DELETE FROM visitors WHERE user_id=?')->execute([$owner]);
+        $db->prepare('DELETE FROM user_activity WHERE user_id=?')->execute([$owner]);
+        if($visitor!==null){
+            // Preserve a session already attributed to another registered customer.
+            $q=$db->prepare('SELECT user_id FROM visitors WHERE visitor=?');$q->execute([$visitor]);$row=$q->fetch();
+            if($row&&$row['user_id']===null){
+                $db->prepare('DELETE FROM visitor_days WHERE visitor=?')->execute([$visitor]);
+                $db->prepare('DELETE FROM visitors WHERE visitor=? AND user_id IS NULL')->execute([$visitor]);
+            }
+        }
+        $db->commit();
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function analyticsPath(mixed $path): string {
     // Never log search terms, domain parameters, tokens, fragments or external URLs.
@@ -60,7 +91,11 @@ function analyticsPrune(PDO $db,int $now): void {
     $db->prepare('DELETE FROM visitor_days WHERE day<?')->execute([gmdate('Y-m-d',$now-ANALYTICS_DAILY_RETENTION*86400)]);
 }
 function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $path,bool $pageview,int $now): void {
-    $db=analyticsDb();$day=gmdate('Y-m-d',$now);
+    $db=analyticsDb();
+    if($userId!==null&&$userId===analyticsOwnerId(accountDb())){
+        analyticsExcludeOwner($db,$userId,$visitor);return;
+    }
+    $day=gmdate('Y-m-d',$now);
     $q=$db->prepare('SELECT ip,country,last_seen,user_id FROM visitors WHERE visitor=?');$q->execute([$visitor]);$previous=$q->fetch();
     // Throttle activity events; a navigation can still register a page view.
     if(!$pageview&&$previous&&$previous['ip']===$ip&&($previous['user_id']===null?$userId===null:(int)$previous['user_id']===$userId)&&(int)$previous['last_seen']>$now-30)return;
@@ -77,6 +112,16 @@ function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $pa
 function analyticsRecord(array $in,?array $user): void {
     $event=$in['event']??'';
     if(!in_array($event,['pageview','activity'],true))return;
+    // A signed-in administrator never starts or updates a visitor session.
+    if($user&&roleFor($user)==='admin'){
+        $visitor=analyticsExistingVisitor();
+        if($visitor!==null){
+            analyticsExcludeOwner(analyticsDb(),(int)$user['id'],$visitor);
+            setcookie('SDT_VISIT','',['expires'=>time()-3600,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+            unset($_COOKIE['SDT_VISIT']);
+        }
+        return;
+    }
     $ip=analyticsIp(accountIp());if($ip==='')return;
     recordAnalyticsVisit(analyticsVisitor(),$ip,$user?(int)$user['id']:null,analyticsPath($in['path']??null),$event==='pageview',time());
 }
@@ -97,7 +142,7 @@ function analyticsRegistrationSeries(array $counts,int $now,string $period): arr
 }
 function analyticsUserRows(PDO $db,int $page,string $filter,int $now): array {
     $where=match($filter){'pro'=>"u.plan='pro' AND u.verified=1 AND u.approved=1 AND u.blocked=0",'free'=>"u.plan='free' AND u.verified=1 AND u.approved=1 AND u.blocked=0",'pending'=>"u.blocked=0 AND (u.verified=0 OR u.approved=0)",'blocked'=>"u.blocked=1",default=>'1=1'};
-    if(in_array($filter,['pro','free','pending'],true))$where.=" AND NOT (u.verified=1 AND COALESCE(u.google_sub,'')<>'' AND lower(u.email)=".$db->quote(adminEmail()).")";
+    $where.=' AND u.id<>'.analyticsOwnerId($db);
     $total=(int)$db->query('SELECT COUNT(*) FROM users u WHERE '.$where)->fetchColumn();
     $page=max(1,min($page,max(1,(int)ceil($total/50))));
     $q=$db->prepare('SELECT u.id,u.email,u.name,u.verified,u.approved,u.plan,u.blocked,u.marketing,u.created,u.google_sub,p.requested_at AS pro_requested,
@@ -118,16 +163,19 @@ function analyticsUserRows(PDO $db,int $page,string $filter,int $now): array {
     return ['users'=>$rows,'total'=>$total,'page'=>$page,'pages'=>max(1,(int)ceil($total/50))];
 }
 function analyticsDashboard(PDO $accounts,int $now): array {
-    $db=analyticsDb();analyticsPrune($db,$now);
+    $db=analyticsDb();$owner=analyticsOwnerId($accounts);
+    // Prune identified historical owner sessions before retention pruning removes their attribution.
+    analyticsExcludeOwner($db,$owner);
+    analyticsPrune($db,$now);
     $day=gmdate('Y-m-d',$now);$month=gmdate('Y-m-01',$now);
     $q=$db->prepare('SELECT COUNT(*) AS online,COALESCE(SUM(CASE WHEN user_id IS NOT NULL THEN 1 ELSE 0 END),0) AS signed_online FROM visitors WHERE last_seen>=?');
     $q->execute([$now-ANALYTICS_ONLINE_SECONDS]);$summary=$q->fetch();
-    $summary['registered']=(int)$accounts->query('SELECT COUNT(*) FROM users')->fetchColumn();
-    $q=$accounts->prepare("SELECT COUNT(*) FROM users WHERE plan='pro' AND verified=1 AND approved=1 AND blocked=0 AND NOT (COALESCE(google_sub,'')<>'' AND lower(email)=?)");$q->execute([adminEmail()]);$summary['pro']=(int)$q->fetchColumn();
-    $q=$accounts->prepare('SELECT COALESCE(SUM(queries),0) FROM usage WHERE day=?');$q->execute([$day]);$summary['queries_today']=(int)$q->fetchColumn();
+    $summary['registered']=(int)$accounts->query('SELECT COUNT(*) FROM users WHERE id<>'.$owner)->fetchColumn();
+    $q=$accounts->prepare("SELECT COUNT(*) FROM users WHERE plan='pro' AND verified=1 AND approved=1 AND blocked=0 AND id<>?");$q->execute([$owner]);$summary['pro']=(int)$q->fetchColumn();
+    $q=$accounts->prepare('SELECT COALESCE(SUM(queries),0) FROM usage WHERE day=? AND user_id<>?');$q->execute([$day,$owner]);$summary['queries_today']=(int)$q->fetchColumn();
     $q=$db->prepare('SELECT COUNT(*) FROM visitor_days WHERE day=?');$q->execute([$day]);$summary['visitors_today']=(int)$q->fetchColumn();
-    $q=$accounts->prepare('SELECT substr(created,1,10) AS day,COUNT(*) AS n FROM users WHERE created>=? GROUP BY substr(created,1,10)');
-    $q->execute([gmdate('Y-m-01',strtotime('-12 months',$now))]);$counts=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+    $q=$accounts->prepare('SELECT substr(created,1,10) AS day,COUNT(*) AS n FROM users WHERE created>=? AND id<>? GROUP BY substr(created,1,10)');
+    $q->execute([gmdate('Y-m-01',strtotime('-12 months',$now)),$owner]);$counts=$q->fetchAll(PDO::FETCH_KEY_PAIR);
     $registrations=[];foreach(['day','week','month'] as $period)$registrations[$period]=analyticsRegistrationSeries($counts,$now,$period);
     $summary['signups_today']=(int)($counts[$day]??0);
     $summary['signups_month']=array_sum(array_filter($counts,fn($d)=>$d>=$month,ARRAY_FILTER_USE_KEY));
