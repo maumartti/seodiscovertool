@@ -35,6 +35,10 @@ check(keywordIdeaGate('guest',10)===null&&keywordIdeaGate('guest',20)==='guest_p
 check(keywordIdeaGate('guest',50)==='guest_preview'&&keywordIdeaGate('guest',100)==='guest_preview','guest premium tier gate');
 check(keywordIdeaGate('free',20)===null&&keywordIdeaGate('free',50)==='pro_preview'&&keywordIdeaGate('free',100)==='pro_preview','registered tier gate');
 check(keywordIdeaGate('pro',100)===null&&keywordIdeaGate('admin',100)===null,'pro and admin full tier');
+check(keywordIdeaPageValid(0,10)&&keywordIdeaPageValid(10,10)&&keywordIdeaPageValid(20,30)&&keywordIdeaPageValid(50,50),'keyword page sizes');
+check(!keywordIdeaPageValid(0,30)&&!keywordIdeaPageValid(-1,10)&&!keywordIdeaPageValid(90,20)&&!keywordIdeaPageValid(10,'20')&&!keywordIdeaPageValid(100,1),'invalid keyword page bounds');
+check(keywordIdeaGate('guest',10+10)==='guest_preview'&&keywordIdeaGate('free',10+10)===null&&keywordIdeaGate('free',20+30)==='pro_preview','offset plus limit must obey account cap');
+
 check(reserveUserBudget($free,.30),'reserve $0.30');
 check(!reserveUserBudget($free,.30),'monthly cap');
 settleUserBudget($free,.30,.114);check(usageTotals((int)$free['id'])['micros']===114000,'settlement');

@@ -87,17 +87,17 @@ $keywords = $mode==='ideas' ? [trim($keyword)] : array_values(array_unique(array
 if (count($keywords)<1 || count($keywords)>10 || array_filter($keywords,fn($k)=>strlen($k)>300||preg_match('/[\x00-\x1f]/',$k))) fail(400,'Enter up to 10 short keywords.','Ingresa hasta 10 palabras clave cortas.');
 $task=['keywords'=>$keywords,'location_code'=>$country,'language_code'=>$language];
 $endpoint=$source==='labs'?'keyword_overview':'search_volume';
-$limit=count($keywords);$min=0;
+$limit=count($keywords);$min=0;$offset=0;
 if ($mode==='ideas') {
     $endpoint=$source==='labs'?'keyword_ideas':'keywords_for_keywords';
-    $limit=$in['limit']??10; $min=$in['minvol']??0; $max=$in['maxkd']??100;
-    if(!in_array($limit,[10,20,50,100],true)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
+    $limit=$in['limit']??10; $offset=$in['offset']??0; $min=$in['minvol']??0; $max=$in['maxkd']??100;
+    if(!keywordIdeaPageValid($offset,$limit)||!is_int($min)||$min<0||$min>1000000000||!is_int($max)||$max<0||$max>100) fail(400,'Invalid filters.','Filtros inválidos.');
     // Reject a locked tier before any paid API call or quota consumption.
-    $gate=keywordIdeaGate($role,$limit);
+    $gate=keywordIdeaGate($role,$offset+$limit);
     if($gate==='guest_preview')fail(403,'Create a free account to explore more keyword ideas.','Crea una cuenta gratis para explorar más ideas de palabras clave.',$gate);
     if($gate==='pro_preview')fail(403,'Explore larger keyword reports with Pro.','Explora informes de palabras clave más amplios con Pro.',$gate);
     if ($source==='labs') {
-        $task['limit']=$limit; $filters=[];
+        $task['limit']=$limit;if($offset>0)$task['offset']=$offset; $filters=[];
         if($min>0) $filters[]=['keyword_info.search_volume','>=',$min];
         if($max<100){if($filters)$filters[]='and';$filters[]=['keyword_properties.keyword_difficulty','<=',$max];}
         if(count($filters)===1)$task['filters']=$filters[0];elseif($filters)$task['filters']=$filters;
@@ -108,7 +108,8 @@ $apiPath=$source==='labs'?'dataforseo_labs/google/':'keywords_data/google_ads/';
 $dir='/var/lib/seodiscovertool';
 if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
 $cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
-$cachePath=$dir.'/cache-'.hash('sha256',json_encode([$source,$endpoint,$task,$limit,$min])).'.json';
+$cacheKey=[$source,$endpoint,$task,$limit,$min];if($offset>0)$cacheKey[]=$offset;
+$cachePath=$dir.'/cache-'.hash('sha256',json_encode($cacheKey)).'.json';
 // Serialize paid calls, including budget reservation, across PHP workers.
 $lock=@fopen($dir.'/budget.lock','c');
 if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
@@ -153,7 +154,7 @@ if ($source==='google_ads') {
         $items[]=['keyword'=>(string)$item['keyword'],'volume'=>$item['search_volume']??null,'kd'=>null,'cpc'=>$item['cpc']??null,'ads'=>$item['competition']??null,'intent'=>null,'history'=>array_slice(is_array($item['monthly_searches']??null)?$item['monthly_searches']:[],0,12)];
     }
     $total=count($items);
-    if ($mode==='ideas') $items=array_slice($items,0,$limit);
+    if ($mode==='ideas') $items=array_slice($items,$offset,$limit);
 } else {
     $result=$data['tasks'][0]['result'][0]??[];
     foreach(($result['items']??[]) as $item){

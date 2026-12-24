@@ -205,6 +205,11 @@ function settleUserBudget(array $user,float $reserve,float $actual): void {
 function keywordIdeaLimit(string $role): int {
     return match($role){'admin','pro'=>PRO_KEYWORD_IDEAS,'free'=>FREE_KEYWORD_IDEAS,default=>GUEST_KEYWORD_IDEAS};
 }
+// Initial sizes are the public dropdown; expansions may request only the next page.
+function keywordIdeaPageValid(mixed $offset,mixed $limit): bool {
+    if(!is_int($offset)||!is_int($limit)||$offset<0||$offset>=PRO_KEYWORD_IDEAS||$limit<1||$limit>PRO_KEYWORD_IDEAS-$offset)return false;
+    return $offset>0||in_array($limit,[10,20,50,100],true);
+}
 function keywordIdeaGate(string $role,int $requested): ?string {
     if($requested<=keywordIdeaLimit($role))return null;
     return $role==='guest'?'guest_preview':'pro_preview';

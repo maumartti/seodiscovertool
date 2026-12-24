@@ -483,3 +483,12 @@
 .conversion-invitation .conversion-button:hover,.locked-results-promo.locked-results-free>.button:hover{background:#e9fcf8;color:#13596a}
 .locked-results-promo.locked-results-free{background:linear-gradient(118deg,#153e76,#1d69af 62%,#168d9a);border-color:#4696b5}
 .locked-results-free .locked-results-message p{color:#e0f6ff}
+
+/* Expand a keyword table progressively, without crowding the first page. */
+.keyword-expand{display:grid;gap:7px;margin:13px 0 8px}
+.keyword-expand .keyword-expand-button{width:100%;min-height:45px;gap:9px;border:1px solid #c6d9fb;background:linear-gradient(120deg,#edf4ff,#f5f7ff);color:#2459c2;box-shadow:0 3px 10px #234f9710;border-radius:10px;font-size:13px}
+.keyword-expand .keyword-expand-button:hover{background:#e4eeff;border-color:#9ab9f5}
+.keyword-expand .expand-chevron{font-size:19px;line-height:1;font-weight:600}
+.keyword-expand .button[data-loading] .expand-chevron{display:none}
+.keyword-expand>p.subtle{text-align:center;font-size:11px;margin:0;color:var(--muted)}
+.keyword-expand>.notice{margin:0;align-items:center;flex-wrap:wrap}
