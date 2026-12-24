@@ -408,3 +408,68 @@
 
 /* Allow longer country and city names to wrap within the market card. */
 .metric-country small{white-space:normal;overflow-wrap:anywhere}
+
+/* Conversion surfaces — a lightweight free invitation and a richer Pro offer. */
+.conversion-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:row;align-items:center;gap:15px;flex-wrap:wrap;padding:17px 19px;border:1px solid #cbdff9;border-radius:14px;text-align:left}
+.conversion-card[hidden]{display:none!important}
+.account-notice.conversion-card{margin:0 0 17px}
+.conversion-card.plan-inline{margin:0}
+.conversion-free{background:linear-gradient(112deg,#ebf5ff 0%,#eff8ff 52%,#f0fbf5 100%);color:#153659;box-shadow:0 5px 20px #286bd709}
+.conversion-card::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 100% 0%,#74c8f129 0%,transparent 42%),repeating-linear-gradient(136deg,transparent 0 39px,#a6bbd912 40px 41px,transparent 42px 72px);mask-image:linear-gradient(90deg,transparent 20%,#000 100%)}
+.conversion-icon,.account-notice>.conversion-icon{flex:0 0 49px;min-width:0;width:49px;height:49px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#408bff,#2355d7);color:white;box-shadow:0 7px 15px #235de42c;align-self:center}
+.conversion-icon svg{width:27px;height:27px;display:block}
+.conversion-copy{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.conversion-copy strong{display:block;color:inherit;font-size:16px;font-weight:800;letter-spacing:-.2px}
+.conversion-copy p{margin:4px 0 0;color:#45627f;font-size:13px;line-height:1.5}
+.conversion-copy p:empty{display:none}
+.conversion-card .conversion-button{flex:0 0 auto;max-width:100%;margin:0 0 0 auto;min-height:43px;padding:10px 17px;text-align:center;white-space:normal;background:linear-gradient(120deg,#2465eb,#3053d3);color:white;border:0;border-radius:10px;box-shadow:0 5px 14px #1c59da32;font-size:13px;line-height:1.35;font-weight:800}
+.conversion-card .conversion-button:hover{background:linear-gradient(120deg,#1956da,#1a41bb);box-shadow:0 7px 18px #2148a944}
+.conversion-pro{background:linear-gradient(115deg,#162b68 0%,#2945a1 63%,#6544c2 100%);border-color:#3f57b1;color:#fff;box-shadow:0 7px 22px #2f3e9726}
+.conversion-pro::before{background:radial-gradient(ellipse at 95% 8%,#cbc1fa37 0%,transparent 42%),repeating-radial-gradient(circle at 93% 90%,transparent 0 24px,#dcd9ff24 25px 26px,transparent 27px 43px);mask-image:linear-gradient(90deg,transparent 19%,#000 100%)}
+.conversion-pro .conversion-icon,.conversion-pro.account-notice>.conversion-icon{background:linear-gradient(140deg,#fff4c2,#ffd777);color:#563d8a;box-shadow:0 5px 18px #151c7650;border:1px solid #fff6d9}
+.conversion-pro .conversion-copy p{color:#e1e9ff}
+.conversion-pro .conversion-button{background:linear-gradient(130deg,#fff,#eef1ff);color:#26387a;box-shadow:0 6px 18px #111a6750}
+.conversion-pro .conversion-button:hover{background:#fff1c8;color:#25316a}
+.conversion-neutral{background:#f3f7fc;border-color:#dce6f3;color:#264772;box-shadow:none;padding:12px 15px}
+.conversion-neutral::before{display:none}.conversion-neutral .conversion-icon{width:37px;height:37px;flex-basis:37px;border-radius:10px;background:#dce9fc;color:#275bd4;box-shadow:none}
+.conversion-neutral .conversion-copy strong{font-size:13px}
+.conversion-neutral .conversion-button{background:white;border:1px solid #d5e1ef;color:#28466d;box-shadow:none;min-height:36px}
+.conversion-neutral .conversion-button:hover{background:#eef4ff;color:#244683}
+.conversion-card .button:focus-visible,.locked-results-promo .button:focus-visible,.pro-dialog .upgrade-primary:focus-visible{outline:3px solid #ffdc7b;outline-offset:3px}
+/* Leave the blurred placeholder rows visible around a compact upgrade invitation. */
+.locked-results{min-height:118px}
+.locked-results-overlay{display:grid;place-items:center;padding:10px 16px;background:linear-gradient(180deg,#f8fbff12,#f6f9ffb0);text-align:left}
+.locked-results-promo{display:flex;align-items:center;justify-content:space-between;gap:18px;width:min(100%,750px);padding:12px 15px;border:1px solid #5268bf;border-radius:13px;background:linear-gradient(110deg,#18316f,#334ead 75%,#674bc0);box-shadow:0 7px 24px #2637823d;color:white}
+.locked-results-promo .locked-mini-icon{background:#ffe9a8;color:#4e3f97;border:1px solid #ffedbd;box-shadow:none}
+.locked-results-promo .locked-results-message strong{color:#fff;font-size:15px}
+.locked-results-promo .locked-results-message p{color:#e2eaff;font-size:12px}
+.locked-results-promo>.button{background:#fff;color:#293b80;box-shadow:0 4px 12px #131e6833;white-space:normal;text-align:center;flex-shrink:0;max-width:48%}
+.locked-results-promo>.button:hover{background:#fff0c4;color:#263572}
+.pro-dialog{border-top:5px solid #6653cc;background:radial-gradient(ellipse at 50% 0,#e8e6ff 0,transparent 35%),#fff}
+.pro-dialog .upgrade-modal-mark{background:linear-gradient(145deg,#3c75ed,#6244c5);box-shadow:0 9px 23px #5149c745}
+.pro-dialog .pill{background:#f2ebff;color:#5741a2}
+.pro-dialog .upgrade-price{background:linear-gradient(120deg,#f1f5ff,#f8f4ff);border:1px solid #e0e4fa;padding:10px;border-radius:13px}
+.pro-dialog .upgrade-primary,.price-card.featured .button{background:linear-gradient(115deg,#215ddd,#5c45bd);box-shadow:0 7px 19px #3c46bc32}
+.pro-dialog .upgrade-primary:hover,.price-card.featured .button:hover{background:linear-gradient(115deg,#164cce,#4935a7)}
+.price-card.featured{position:relative;background:linear-gradient(175deg,#f0f3ff 0,white 32%);border-color:#7776d8;box-shadow:0 12px 32px #3933a71a}
+.price-card.featured h3 .pill{background:#5b49bd;color:#fff}
+.account-upgrade,.account-pro-intro{background:linear-gradient(125deg,#172f70 0%,#3850a6 70%,#6245bd);color:#fff;border:1px solid #5365bf;box-shadow:0 7px 20px #26368420;border-radius:14px;padding:18px}
+.account-upgrade strong,.account-pro-intro strong{font-size:18px;color:#fff}
+.account-upgrade .subtle,.account-pro-intro .subtle,.account-upgrade .plan-limit-link,.account-pro-intro .plan-limit-link{color:#e1e9ff}
+.account-upgrade .button{background:#fff;color:#2e3d87}
+.account-upgrade .button:hover{background:#fff2c9}
+.auth-submit{background:linear-gradient(115deg,#2465eb,#3254d5);box-shadow:0 5px 14px #235de42a}
+@media(max-width:680px){
+ .conversion-card{gap:12px;padding:14px}
+ .conversion-copy{flex-basis:150px}.conversion-card .conversion-button{flex:1 1 100%;margin:0;justify-content:center}
+ .conversion-icon,.account-notice>.conversion-icon{width:43px;height:43px;flex-basis:43px}.conversion-icon svg{width:23px;height:23px}
+ .conversion-neutral .conversion-button{flex:0 1 auto;margin-left:auto}.conversion-neutral .conversion-copy{flex-basis:130px}
+ .locked-results{min-height:170px}.locked-results-overlay{padding:10px}
+ .locked-results-promo{flex-direction:column;gap:9px;text-align:center;justify-content:center;padding:11px}
+ .locked-results-promo>.button{max-width:100%}.locked-results-promo .locked-results-message p{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.conversion-card .button,.locked-results-promo .button{transition:none;transform:none}}
+/* Stack the blurred rows and the offer in one grid so long translations can grow the panel. */
+.locked-results{display:grid;grid-template-columns:minmax(0,1fr)}
+.locked-preview-rows,.locked-results-overlay{grid-area:1/1;min-width:0}
+.locked-results-overlay{position:relative;inset:auto}

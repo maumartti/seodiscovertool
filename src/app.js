@@ -144,8 +144,8 @@ const proHref=()=>siteHref('account')+'?'+new URLSearchParams({upgrade:'1',...(!
 function volumeHref(){return (locale==='en'?'':'/'+locale)+'/keyword-volume-checker/'}
 function researchCta(reason,plan){
  const guest=reason?.startsWith('guest_');
- if(guest)return {heading:reason==='guest_limit'?t('Your trial is complete','Tu prueba gratuita terminó'):t('Keep researching for free','Sigue investigando gratis'),detail:t('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.'),href:registerHref(),label:t('Create free account','Crear cuenta gratis')};
- if(reason==='pro_preview'||(['daily_limit','api_allowance'].includes(reason)&&plan==='free'))return {heading:reason==='daily_limit'?t('You reached your free daily limit','Llegaste al límite diario gratuito'):t('Go further with Pro','Llega más lejos con Pro'),detail:t('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'),href:proHref(),label:t('View Pro plan','Ver plan Pro')};
+ if(guest)return {variant:'free',heading:reason==='guest_limit'?t('Your trial is complete','Tu prueba gratuita terminó'):t('Keep researching for free','Sigue investigando gratis'),detail:t('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.'),href:registerHref(),label:t('Create free account','Crear cuenta gratis')};
+ if(reason==='pro_preview'||(['daily_limit','api_allowance'].includes(reason)&&plan==='free'))return {variant:'pro',heading:reason==='daily_limit'?t('You reached your free daily limit','Llegaste al límite diario gratuito'):t('Go further with Pro','Llega más lejos con Pro'),detail:t('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.'),href:proHref(),label:t('View Pro plan','Ver plan Pro')};
  if(['daily_limit','api_allowance'].includes(reason)&&plan==='pro')return {href:accountHref(),label:t('View account usage','Ver uso de mi cuenta')};
  if(reason==='account_pending')return {href:accountHref(),label:t('My account','Mi cuenta')};
  if(reason==='sign_in')return {href:accountHref(),label:t('Sign in','Iniciar sesión')};
@@ -160,7 +160,7 @@ function previewUpsell(shown,total=null,columns=5,kind=''){
  const count=known?Math.min(2,Math.ceil(additional)):2;
  const detail=known?fmt(additional)+' '+t('additional matches found. Explore more with Pro.','coincidencias adicionales encontradas. Explora más con Pro.'):t('Explore larger reports and advanced results with Pro.','Explora informes más amplios y resultados avanzados con Pro.');
  const skeletons=Array.from({length:count},(_,i)=>'<div class="locked-preview-row">'+Array.from({length:columns},(_,j)=>'<span class="locked-preview-cell"><i style="--skeleton-width:'+(j===0?82:36+(i*17+j*19)%50)+'%"></i>'+(j===0&&kind==='leads'?'<i style="--skeleton-width:68%"></i>':'')+'</span>').join('')+'</div>').join('');
- return '<div class="locked-results '+(kind==='leads'?'locked-leads':'')+'" style="--locked-rest:'+Math.max(1,columns-1)+'"><div class="locked-preview-rows" aria-hidden="true">'+skeletons+'</div><div class="locked-results-overlay"><div class="locked-results-message"><span class="locked-mini-icon" aria-hidden="true">'+seoBrandIcon+'</span><div><strong>'+esc(t('More results with Pro','Más resultados con Pro'))+'</strong><p>'+esc(detail)+'</p></div></div><button type="button" class="button small" data-upgrade="pro_preview">'+esc(t('View more with Pro','Ver más con Pro'))+' →</button></div></div>';
+ return '<div class="locked-results '+(kind==='leads'?'locked-leads':'')+'" style="--locked-rest:'+Math.max(1,columns-1)+'"><div class="locked-preview-rows" aria-hidden="true">'+skeletons+'</div><div class="locked-results-overlay"><div class="locked-results-promo"><div class="locked-results-message"><span class="locked-mini-icon" aria-hidden="true">'+seoBrandIcon+'</span><div><strong>'+esc(t('More results with Pro','Más resultados con Pro'))+'</strong><p>'+esc(detail)+'</p></div></div><button type="button" class="button small" data-upgrade="pro_preview">'+esc(t('View more with Pro','Ver más con Pro'))+' →</button></div></div></div>';
 }
 function openGuestSignup(reason='guest_limit'){
  if(globalThis.openSEOAuth?.({register:true,reason}))return;
@@ -175,7 +175,7 @@ function openGuestSignup(reason='guest_limit'){
 function openUpgrade(reason='pro_preview'){
  if(reason.startsWith('guest_')){openGuestSignup(reason);return;}
  const existing=$('upgrade-dialog');if(existing?.open)return;
- const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
+ const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog pro-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
  const daily=reason==='daily_limit',allowance=reason==='api_allowance';
  const heading=daily?t('You reached your free daily limit','Llegaste al límite diario gratuito'):allowance?t('Your free live-data allowance is reached','Agotaste el cupo gratuito de datos en vivo'):t('Go further with Pro','Llega más lejos con Pro');
  const detail=daily?t('Your daily allowance resets at midnight UTC. Upgrade to Pro to keep researching.','Tu cupo diario se renueva a medianoche UTC. Pasa a Pro para seguir investigando.'):allowance?t('Your existing results may still be available within your daily limit. Explore more with Pro.','Tus resultados guardados pueden seguir disponibles dentro del límite diario. Explora más con Pro.'):t('Discover more keywords, analyze competitors and uncover new link opportunities in one place.','Descubre más palabras clave, analiza competidores y encuentra nuevas oportunidades de enlaces en un solo lugar.');
@@ -223,8 +223,8 @@ function code(text,file){show(generatedCard(file,text,true),text,file)}
 function status(msg,err=false,cta=null){
  const node=$('status');if(!node)return;
  if(cta){
-  node.className='action-notice';
-  node.innerHTML='<span class="action-notice-icon" aria-hidden="true">'+seoBrandIcon+'</span><div class="action-notice-copy"><strong>'+esc(cta.heading||msg)+'</strong>'+(cta.detail?'<p>'+esc(cta.detail)+'</p>':'')+'</div><a class="button small" href="'+esc(cta.href)+'">'+esc(cta.label)+' →</a>';
+  node.className='action-notice conversion-card conversion-'+(cta.variant||'neutral');
+  node.innerHTML='<span class="action-notice-icon conversion-icon" aria-hidden="true">'+seoBrandIcon+'</span><div class="action-notice-copy conversion-copy"><strong>'+esc(cta.heading||msg)+'</strong>'+(cta.detail?'<p>'+esc(cta.detail)+'</p>':'')+'</div><a class="button conversion-button" href="'+esc(cta.href)+'">'+esc(cta.label)+' →</a>';
  }else{node.textContent=msg;node.className=err?'notice error':'subtle'}
 }
 function words(s){return s.toLocaleLowerCase().match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)||[]}

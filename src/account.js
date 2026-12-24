@@ -95,21 +95,29 @@
  });
  function nav(user,guest=null){
   globalThis.SEOAccount=user;globalThis.SEOGuest=guest;
-  document.querySelectorAll('.plan-inline').forEach(a=>{a.hidden=['pro','admin'].includes(user?.role);});
+  document.querySelectorAll('.plan-inline').forEach(a=>{a.hidden=!!user;});
   const limit=$('limit');if(limit){const cap=['admin','pro'].includes(user?.role)?100:user?.role==='free'?20:10;if(Number(limit.value)>cap)limit.value=String(cap);}
   if($('account-nav')){$('account-nav').href=user?base:accountLink;$('account-nav').textContent=user?tr('My account','Mi cuenta'):tr('Sign in','Iniciar sesión')}
   const notice=$('tool-account');if(!notice)return;
+  const heading=notice.querySelector('.conversion-title'),detail=notice.querySelector('.conversion-detail'),link=notice.querySelector('a');
+  if(!heading||!detail||!link)return;
+  const exhausted=user?.role==='free'&&(user.used_today>=user.daily_limit||user.monthly_data_remaining_pct===0);
+  const variant=!user?'free':user.role==='free'?'pro':'neutral';
+  notice.className='account-notice conversion-card conversion-'+variant;
+  link.className='button conversion-button'+(variant==='neutral'?' secondary':'');
   if(!user){
-   const remaining=guest?.remaining??2;
-   notice.querySelector('span').textContent=remaining>0?tr('Try live research for free. No account needed.','Prueba las consultas gratis. No necesitas una cuenta.'):tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.');
-   notice.querySelector('a').className='button small';notice.querySelector('a').href=registerLink;notice.querySelector('a').textContent=tr('Create free account','Crear cuenta gratis')+' →';return
+   heading.textContent=tr('Keep researching for free','Sigue investigando gratis');
+   detail.textContent=tr('Create a free account to unlock more searches.','Crea una cuenta gratis para desbloquear más búsquedas.');
+   link.href=registerLink;link.textContent=tr('Create free account','Crear cuenta gratis')+' →';return;
   }
-  const allowed=['admin','pro','free'].includes(user.role);
-  notice.querySelector('span').textContent=!allowed?tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.'):user.role==='admin'?tr('Administrator access · All tools','Acceso de administrador · Todas las herramientas'):roleText(user.role)+' · '+tr('My account','Mi cuenta');
-  const exhausted=user.role==='free'&&(user.used_today>=user.daily_limit||user.monthly_data_remaining_pct===0);
-  if(exhausted)notice.querySelector('span').textContent=tr('Go further with Pro','Llega más lejos con Pro');
-  notice.querySelector('a').className='button small'+(exhausted?'':' secondary');
-  notice.querySelector('a').href=exhausted?proLink:base;notice.querySelector('a').textContent=(exhausted?tr('View Pro plan','Ver plan Pro'):tr('My account','Mi cuenta'))+' →';
+  if(user.role==='free'){
+   heading.textContent=exhausted&&user.used_today>=user.daily_limit?tr('You reached your free daily limit','Llegaste al límite diario gratuito'):tr('Go further with Pro','Llega más lejos con Pro');
+   detail.textContent=tr('More keyword ideas, expanded competitor research, backlinks and local SEO opportunities.','Más ideas de palabras clave, análisis ampliado de competidores, backlinks y oportunidades de SEO local.');
+   link.href=proLink;link.textContent=tr('View Pro plan','Ver plan Pro')+' →';return;
+  }
+  heading.textContent=user.role==='admin'?tr('Administrator access · All tools','Acceso de administrador · Todas las herramientas'):roleText(user.role)+' · '+tr('My account','Mi cuenta');
+  detail.textContent=!['admin','pro'].includes(user.role)?tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.'):'';
+  link.href=base;link.textContent=tr('My account','Mi cuenta')+' →';
  }
  async function adminPanel(){
   const panel=$('admin-panel');if(!panel)return;
