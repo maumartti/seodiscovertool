@@ -98,9 +98,9 @@ for(const mode of ['volume','difficulty']){
  if(mode==='volume')assert.match(c.rendered,/data-chart="line"/);
  assert.equal(c.exportName,mode==='volume'?'keyword-volume.csv':'keyword-difficulty.csv');
 }
-const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',phone:'1234',domain:'example.com',website:'https://example.com',rank:15,traffic:20,opportunity:80},{name:'No site',opportunity:100}]};
+const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',phone:'+12025550123',website:'https://example.com',contact_token:'signed',socials:{Instagram:'https://instagram.com/test'},emails:['info@dental.example']},{name:'No site',opportunity:100}]};
 vm.runInContext('leadsView(data)',leads);
-assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/domain-overview\/\?domain=example.com/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
+assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/https:\/\/wa.me\/12025550123/);assert.match(leads.rendered,/tel:\+12025550123/);assert.match(leads.rendered,/info@dental.example/);assert.match(leads.rendered,/instagram.com\/test/);assert.doesNotMatch(leads.rendered,/Estimated organic visits|Opportunity score/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
 leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
 vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
 assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,2);
@@ -113,7 +113,7 @@ leads.data.available_count=50;leads.data.plan='pro';vm.runInContext('leadsView(d
 assert.match(leads.rendered,/lead-49/);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 leads.data.plan='guest';vm.runInContext('leadsView(data)',leads);
 assert.match(leads.rendered,/View more with Pro/);assert.doesNotMatch(leads.rendered,/lead-10/);
-vm.runInContext("leadFilter='seo';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+vm.runInContext("leadFilter='phone';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
 
 vm.runInContext("openUpgrade=reason=>{globalThis.modalReason=reason}",links);
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{ok:false,plan:'free',error_code:'daily_limit',error:'Daily query limit reached.'})",links));

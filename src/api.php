@@ -43,6 +43,7 @@ try {
     session_write_close();
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
+if($mode==='lead_contacts'){require_once __DIR__.'/local-contacts.php';localContactLookup($in);}
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
 try{assertDailyQueryAvailable($user);}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Extended link reports require Pro.','Los informes ampliados de enlaces requieren Pro.','pro_preview');
@@ -68,7 +69,6 @@ if ($source===null) fail(400,'Invalid country or language.','País o idioma inv�
 if ($mode==='leads') {
     if ($source!=='labs') fail(422,'Domain analysis requires a supported Labs country and language.','El análisis de dominios requiere un país e idioma compatibles con Labs.');
     if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
-    require_once __DIR__.'/domain-report.php';
     require_once __DIR__.'/local-leads.php';
     localLeads($in,$country,$language,trim($creds));
 }

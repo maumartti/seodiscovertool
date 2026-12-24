@@ -425,26 +425,72 @@ function keywordFocusView(data){
  $('show-all-kd')?.addEventListener('click',()=>{difficultyFilter='all';keywordFocusView(data)});
 }
 
-let leadFilter='all';
+let leadFilter='all',activeLeadsReport=null;
+function leadPhone(r){
+ const phone=String(r.phone||'').trim(),digits=phone.replace(/\D/g,'');
+ if(!phone)return '—';
+ if(!/^[+\d\s().-]+$/.test(phone)||digits.length<5||digits.length>15)return esc(phone);
+ const international=phone.startsWith('+')?digits:phone.startsWith('00')?digits.slice(2):'';
+ const link='<a class="lead-phone" href="tel:'+esc(international?'+'+international:digits)+'">'+esc(phone)+'</a>';
+ return link+(international.length>=7?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'))+'">'+esc(t('Try WhatsApp','Probar WhatsApp'))+' ↗</a>':'');
+}
+function leadWebsite(url,label){
+ try{const u=new URL(url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(label||u.hostname)+'</a>'}catch{}
+ return '—';
+}
+function leadSocials(r){
+ const colors={Facebook:'fb',Instagram:'ig',TikTok:'tt',LinkedIn:'li',X:'x',YouTube:'yt',WhatsApp:'wa'};
+ return Object.entries(r.socials||{}).filter(([n])=>Object.hasOwn(colors,n)).map(([n,u])=>{
+  try{const link=new URL(u);if(!['https:','http:'].includes(link.protocol)||link.username||link.password)return '';return '<a class="social-chip social-'+colors[n]+'" target="_blank" rel="noopener noreferrer" href="'+esc(link.href)+'">'+esc(n)+' ↗</a>'}catch{return ''}
+ }).join(' ')||'—';
+}
+function leadEmails(r,i){
+ const emails=(r.emails||[]).filter(e=>/^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(e)).map(e=>'<a class="lead-email" href="mailto:'+esc(encodeURIComponent(e))+'">'+esc(e)+'</a>').join('');
+ const btn='<button type="button" class="button secondary small" data-contact-index="'+i+'">'+esc(t('Find contacts','Buscar contactos'))+'</button>';
+ if(r.contactsStatus==='loading')return (emails||'')+'<span class="lead-loading"><i></i>'+esc(t('Finding contacts…','Buscando contactos…'))+'</span>';
+ if(r.contactsStatus==='unavailable')return (emails||'')+'<small class="subtle">'+esc(t('Website unavailable','Web no disponible'))+'</small>';
+ if(r.contactsStatus==='error')return '<small class="subtle">'+esc(t('Contact lookup failed. Try again.','No se encontraron contactos. Intenta de nuevo.'))+'</small>'+btn;
+ if(r.contactsStatus==='done')return emails||'<small class="subtle">'+esc(t('No public email found','No se encontró correo público'))+'</small>';
+ return emails||(r.contact_token?btn:'—');
+}
+async function lookupLeadContact(data,r){
+ if(!r.contact_token||r.contactsStatus==='loading'||r.contactsStatus==='done'||r.contactsStatus==='unavailable')return;
+ r.contactsStatus='loading';if(activeLeadsReport===data)leadsView(data);
+ try{
+  const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'lead_contacts',token:r.contact_token})});
+  const result=await response.json();if(!response.ok||!result.ok)throw Error();
+  r.contactsStatus=result.state==='unavailable'?'unavailable':'done';r.emails=result.emails||[];r.socials={...(r.socials||{}),...(result.socials||{})};
+ }catch{r.contactsStatus='error'}
+ if(activeLeadsReport===data)leadsView(data);
+}
 function leadsView(data){
+ activeLeadsReport=data;
  const rows=isFreePlan(data)?(data.items||[]).slice(0,10):(data.items||[]),country=data.country;
- const shown=rows.filter(r=>leadFilter==='all'||(leadFilter==='no-site'&&(!r.website||r.profile_only))||(leadFilter==='seo'&&r.domain&&r.opportunity>=55)||(leadFilter==='phone'&&r.phone));
- const label=t('Website not listed','Web no indicada');
+ const shown=rows.filter(r=>leadFilter==='all'||(leadFilter==='no-site'&&(!r.website||r.profile_only))||(leadFilter==='phone'&&r.phone));
+ const label=t('Website not listed','Web no indicada'),phoneLabel=t('Phone listed','Teléfono indicado');
+ const pending=shown.filter(r=>r.contact_token&&!r.contactsStatus), busy=rows.some(r=>r.contactsStatus==='loading')||data.contactsBatch;
  let html='<div class="report-intro"><div><h2>'+esc(data.term)+' · '+esc(data.city)+'</h2><p class="subtle">'+esc(country.name)+' · '+esc(data.languageName||'')+'</p></div></div>';
- html+='<div class="metrics domain-metrics">'+countryMetric(country)+domainMetric(t('Businesses found','Negocios encontrados'),fmt(rows.length),'','business')+domainMetric(label,fmt(rows.filter(r=>!r.website||r.profile_only).length),'','globe')+domainMetric(t('SEO opportunities','Oportunidades SEO'),fmt(rows.filter(r=>r.domain&&r.opportunity>=55).length),'','target')+'</div>';
- if(Object.keys(data.errors||{}).length)html+='<p class="notice error">'+t('Partial report: some sections are unavailable.','Informe parcial: algunas secciones no están disponibles.')+'</p>';
- html+='<div class="focus-heading"><h3>'+t('Local business opportunities','Oportunidades de negocios locales')+'</h3><select id="lead-filter" aria-label="'+esc(t('Filter businesses','Filtrar negocios'))+'">'+[['all',t('All businesses','Todos los negocios')],['no-site',label],['seo',t('SEO opportunities','Oportunidades SEO')],['phone',t('Phone listed','Teléfono indicado')]].map(([v,l])=>'<option value="'+v+'" '+(v===leadFilter?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></div>';
+ html+='<div class="metrics domain-metrics">'+countryMetric(country)+domainMetric(t('Businesses found','Negocios encontrados'),fmt(rows.length),'','business')+domainMetric(label,fmt(rows.filter(r=>!r.website||r.profile_only).length),'','globe')+domainMetric(phoneLabel,fmt(rows.filter(r=>r.phone).length),'','target')+'</div>';
+ html+='<div class="focus-heading"><h3>'+t('Local business opportunities','Oportunidades de negocios locales')+'</h3><div class="lead-actions"><select id="lead-filter" aria-label="'+esc(t('Filter businesses','Filtrar negocios'))+'">'+[['all',t('All businesses','Todos los negocios')],['no-site',label],['phone',phoneLabel]].map(([v,l])=>'<option value="'+v+'" '+(v===leadFilter?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>'+(pending.length||busy?'<button id="find-lead-contacts" type="button" class="button small" '+(busy?'disabled':'')+'>'+esc(busy?t('Finding contacts…','Buscando contactos…'):t('Find contacts (up to 10)','Buscar contactos (hasta 10)'))+'</button>':'')+'</div></div>';
+ html+='<p class="subtle">'+esc(t('Find contacts checks public business websites for email and social links. WhatsApp availability is not verified.','Buscar contactos revisa las webs públicas de los negocios para encontrar correos y redes. No se comprueba si tienen WhatsApp.'))+'</p>';
  const total=data.available_count??((data.items||[]).length>rows.length?(data.items||[]).length:null);
- const cols=[t('Business','Negocio'),t('Phone','Teléfono'),t('Rating / reviews','Valoración / reseñas'),t('Website','Sitio web'),t('Domain Rank (0–100)','Autoridad del dominio (0–100)'),t('Estimated organic visits / month','Visitas orgánicas estimadas / mes'),t('Opportunity score','Puntaje de oportunidad'),t('Domain Overview','Análisis de dominio')];
+ const cols=[t('Business','Negocio'),t('Phone','Teléfono'),t('Rating / reviews','Valoración / reseñas'),t('Website','Sitio web'),t('Email','Correo electrónico'),t('Social profiles','Redes sociales')];
  html+='<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(shown.length)+'</p><div class="tablewrap"><table class="domain-table lead-table"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+shown.map(r=>{
-   const score=r.opportunity,analysis=r.domain?(locale==='en'?'':'/'+locale)+'/domain-overview/?domain='+encodeURIComponent(r.domain)+'&amp;country='+encodeURIComponent(data.countryCode)+'&amp;language='+encodeURIComponent(data.languageCode):'';
-   let site='—';if(r.website){try{const u=new URL(r.website);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)site='<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(r.domain||u.hostname)+'</a>'}catch{}}
-   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+esc(r.phone||'—')+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+domainNumber(r.rank)+'</td><td>'+domainNumber(r.traffic)+'</td><td>'+(score==null?'—':'<span class="pill '+(score>=80?'green':score>=55?'amber':'')+'">'+fmt(score)+'/100</span>')+'</td><td>'+(analysis?'<a class="button secondary small" href="'+analysis+'" target="_blank" rel="noopener noreferrer">'+t('Analyze domain','Analizar dominio')+'</a>':'—')+'</td></tr>';
+   const site=r.website?leadWebsite(r.website):'—';
+   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+leadPhone(r)+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+leadEmails(r,rows.indexOf(r))+'</td><td><div class="social-list">'+leadSocials(r)+'</div></td></tr>';
  }).join('')+'</tbody></table>'+(isFreePlan(data)&&leadFilter==='all'&&(rows.length>=10||Number(total)>rows.length)?previewUpsell(rows.length,total,cols.length,'leads'):'')+'</div>';
  if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
- html+='<p class="subtle">'+t('Priority score: no phone = 0; website not listed with a phone = 100; weak authority (≤20) and traffic (<100) = 80; one weak metric = 55; otherwise = 20. Missing SEO data is not scored. Verify listings before contacting businesses.','Puntaje: sin teléfono = 0; web no indicada con teléfono = 100; autoridad (≤20) y tráfico (<100) bajos = 80; un indicador bajo = 55; resto = 20. No se puntúa si faltan métricas SEO. Verifica las fichas antes de contactar negocios.')+'</p>';
  show(html);
  $('lead-filter')?.addEventListener('change',e=>{leadFilter=e.target.value;leadsView(data)});
+ if(typeof document.querySelectorAll==='function')document.querySelectorAll('[data-contact-index]').forEach(b=>{
+  b.disabled=!!busy;
+  b.addEventListener('click',()=>lookupLeadContact(data,rows[Number(b.dataset.contactIndex)]));
+ });
+ $('find-lead-contacts')?.addEventListener('click',async()=>{
+  if(data.contactsBatch||busy)return;data.contactsBatch=true;
+  for(let i=0;i<Math.min(pending.length,10);i+=2){if(activeLeadsReport!==data)break;await Promise.all(pending.slice(i,i+2).map(r=>lookupLeadContact(data,r)))}
+  data.contactsBatch=false;if(activeLeadsReport===data)leadsView(data);
+ });
 }
 
 if(mode==='links'&&$('domain')){
@@ -472,7 +518,7 @@ async function submit(e){
   }else if(mode==='leads'){
    if(selectedLanguageSource()!=='labs')throw Error(domainUnavailable());
    const requestedCountry=resultCountry(),countryCode=Number(val('country')),languageCode=val('language'),languageName=languageSelect.selectedOptions[0]?.textContent;
-   status(t('Finding businesses and checking domain metrics…','Buscando negocios y consultando métricas de dominio…'));
+   activeLeadsReport=null;status(t('Finding local businesses…','Buscando negocios locales…'));
    const response=await fetch('/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,term:val('term'),city:val('city'),country:countryCode,language:languageCode,report_confirmed:true})});
    let data;try{data=await response.json()}catch{throw Error(t('The live API is not available in this preview. Deploy the backend to use live research.','La API no está disponible en esta vista. Instala el backend para consultar datos reales.'))}
    checkResearchResponse(response,data);

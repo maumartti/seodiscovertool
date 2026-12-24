@@ -164,15 +164,14 @@ def panel_contents(mode):
              for i, name in enumerate(sources)])
     if mode == 'leads':
         names = ['Northfield Dental Studio','Silverleaf Family Dental','Maple Lane Dental','Brightview Orthodontics','Harbor Dental Care','Clearbrook Dental','Summit Smile Studio','Evergreen Dental Group','Oakside Dental','Westfield Family Dental']
-        ranks = [None, 12, 16, 30, None, 18, 44, 24, 9, 51]
-        traffic = [None, 45, 120, 60, None, 17, 890, 350, 4, 2400]
         def lead(i, name):
-            rank, visits = ranks[i], traffic[i]
-            score = 100 if rank is None else 80 if rank<=20 and visits<100 else 55 if rank<=20 or visits<100 else 20
-            site = pill('Website not listed','amber') if rank is None else name.lower().replace(' ','-') + '.example'
-            return (Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small>'), f'+1 202-555-01{i:02}', f'{4.9-i%4*.1:.1f} / {42+i*17}', site, rank if rank is not None else '—', num(visits) if visits is not None else '—', pill(f'{score}/100','green' if score>=80 else 'amber' if score>=55 else ''))
-        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Sample search','Dental clinics')]) + table(
-            ['Business','Phone','Rating / reviews','Website','Domain Rank','Estimated organic visits / month','Opportunity score'],
+            domain = name.lower().replace(' ','-') + '.example'
+            site = pill('Website not listed','amber') if i in (0,4) else domain
+            email = '—' if i in (0,4,7) else 'hello@'+domain
+            social = 'Instagram · Facebook' if i%3==0 else 'Facebook' if i%3==1 else '—'
+            return (Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small>'), f'+1 202-555-01{i:02}', f'{4.9-i%4*.1:.1f} / {42+i*17}', site, email, social)
+        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')]) + table(
+            ['Business','Phone','Rating / reviews','Website','Email','Social profiles'],
             [lead(i,name) for i,name in enumerate(names)])
     if mode == 'serp':
         path,title,description = PAGES[0]
