@@ -59,6 +59,7 @@ class ExamplesTest(unittest.TestCase):
             first=panel.index('class="metric ')
             self.assertTrue(panel[first:].startswith('class="metric metric-country"'),mode)
             self.assertEqual(panel.count('class="metric metric-country"'),1,mode)
+            self.assertEqual('class="metric-city">Sample City</span>' in panel,mode=='leads')
             expected='uy' if mode=='domain' else 'us'
             self.assertIn(f'/assets/flags/{expected}.svg',panel)
         for mode in ('links','serp','meta','density','robots','sitemap'):

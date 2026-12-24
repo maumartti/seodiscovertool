@@ -405,3 +405,6 @@
 /* Full-width header aligns the brand with the desktop tool sidebar. */
 .top .nav{max-width:none;padding-inline:26px}
 @media(max-width:760px){.top .nav{padding-inline:18px}}
+
+/* Optional city in the market summary. */
+.metric-city{display:block;font-size:13px;font-weight:600;color:var(--muted);line-height:1.4;margin-top:2px;overflow-wrap:anywhere}

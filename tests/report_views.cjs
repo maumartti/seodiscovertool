@@ -24,6 +24,8 @@ assert.equal(domain.exportName,'domain-report.csv');
 assert.match(domain.rendered,/metric-score-authority/);assert.match(domain.rendered,/--gauge-progress:15%/);assert.match(domain.rendered,/\/assets\/flags\/us\.svg/);
 assert.match(vm.runInContext("countryMetric({name:'Uruguay',iso:'UY'})",domain),/\/assets\/flags\/uy\.svg/);
 assert.doesNotMatch(vm.runInContext("countryMetric({name:'Unknown',iso:'../bad'})",domain),/\/assets\/flags\//);
+assert.match(vm.runInContext("countryMetric({name:'Uruguay',iso:'UY'},'Montevideo')",domain),/class="metric-city">Montevideo<\/span>/);
+assert.doesNotMatch(vm.runInContext("countryMetric({name:'Uruguay',iso:'UY'})",domain),/metric-city/);
 assert.match(vm.runInContext("scoreMetric('Rank',null)",domain),/Rank: —/);
 
 assert.match(domain.rendered,/backlink-checker\/\?domain=example.com&amp;view=backlinks/);

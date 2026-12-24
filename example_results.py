@@ -58,9 +58,10 @@ def table(columns, rows, limit=10, extra_class=""):
     ) + '</tbody></table></div>'
 
 # Fictional tables use a fixed US example market. Heiwork uses its real saved Uruguay market.
-def country_card(country, iso):
+def country_card(country, iso, city=None):
     assert iso in ('us','uy')
-    return (f'<div class="metric metric-country"><small>{h(country)}</small>'
+    return (f'<div class="metric metric-country"><small>{h(country)}</small>' +
+            (f'<span class="metric-city">{h(city)}</span>' if city else '') +
             f'<span class="country-flag-frame"><img class="country-flag-img" src="/assets/flags/{iso}.svg" width="64" height="48" alt="{h(country)}"></span></div>')
 
 def metrics(items, country=None):
@@ -216,7 +217,7 @@ def panel_contents(mode):
             phone = Html(f'<span class="lead-phone demo-contact" title="Demo number">+1 202-555-01{i:02}</span>')
             whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only"><span class="whatsapp-icon" aria-hidden="true"></span>Try WhatsApp</span>')
             return (business, phone, whatsapp, site, email, social)
-        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')], country=('United States','us')) + table(
+        return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')], country=('United States','us','Sample City')) + table(
             ['Business','Phone','WhatsApp','Website','Email','Social profiles'],
             [lead(i,name) for i,name in enumerate(names)], extra_class='lead-table demo-lead-table')
     if mode == 'serp':
