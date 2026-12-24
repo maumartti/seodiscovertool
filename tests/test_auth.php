@@ -38,4 +38,38 @@ check(reserveUserBudget($free,.38),'remaining balance');
 check(!reserveUserBudget($free,.01),'remaining cap');
 check(roleFor(array_replace($free,['blocked'=>1]))==='blocked','blocked account');
 check(roleFor(array_replace($free,['plan'=>'pro']))==='pro','pro assigned');
-echo "PASS: account roles, quotas, reservations and redirects\n";
+// Trial quota is shared across tools, and remains separate from registered daily quota.
+$day=gmdate('Y-m-d');$tomorrow=gmdate('Y-m-d',time()+86400);
+$guest=['browser'=>'guest-a','network'=>'network-a'];
+check(guestRemaining($guest,$day)===2,'guest starts with two trials');
+check(consumeGuestQuery($guest,$day),'guest first consultation');
+check(guestRemaining($guest,$day)===1,'guest second consultation available');
+check(consumeGuestQuery($guest,$day),'guest second consultation');
+check(!consumeGuestQuery($guest,$day),'guest third consultation blocked');
+check(!consumeGuestQuery(['browser'=>'new-cookie','network'=>'network-a'],$day),'clearing browser cookie cannot reset network daily quota');
+check(guestRemaining($guest,$tomorrow)===0,'browser trial does not reset each day');
+$other=['browser'=>'guest-b','network'=>'network-b'];
+check(consumeGuestQuery($other,$day),'other network still gets trial');
+refundGuestQuery($other,$day);
+check(guestRemaining($other,$day)===2,'rejected reservation refunds trial');
+check(reserveGuestBudget(.20,$day),'guest budget reservation');
+settleGuestBudget(.20,.04,$day);
+check(guestSpend($day)===40000,'guest cost settlement');
+check(reserveGuestBudget(.45,$day),'guest reservation within budget');
+check(!reserveGuestBudget(.02,$day),'global guest allowance protected');
+check(!reserveUserBudget($free,.01),'registered free budget remains protected');
+check(!array_key_exists('cost',publicResearchData(['cost'=>0.0132],'guest')),'guest does not see internal costs');
+$GLOBALS['seoRequestRole']='guest';check(isFreeRequest(),'guests have free previews');
+// First 50 verified accounts automatically receive Free status; no approval for unverified or blocked.
+$insert=$db->prepare('INSERT INTO users(email,name,verified,created) VALUES(?,?,?,?)');
+$find=$db->prepare('SELECT * FROM users WHERE email=?');
+$insert->execute(['unverified@example.com','Unverified',0,gmdate('c')]);$find->execute(['unverified@example.com']);
+check(roleFor(autoApproveVerified($find->fetch()))==='pending','unverified user not auto-approved');
+for($i=0;$i<FREE_COHORT_LIMIT-1;$i++){
+    $email='launch-'.$i.'@example.com';$insert->execute([$email,'Launch',1,gmdate('c')]);$find->execute([$email]);
+    $activated=autoApproveVerified($find->fetch());check(roleFor($activated)==='free','verified launch user auto-approved');
+    check(publicAccount($activated)['used_today']===0&&publicAccount($activated)['daily_limit']===7,'new account has seven separate searches');
+}
+$insert->execute(['waitlist@example.com','Waitlist',1,gmdate('c')]);$find->execute(['waitlist@example.com']);
+check(roleFor(autoApproveVerified($find->fetch()))==='pending','50-account cohort cap');
+echo "PASS: account roles, guest trials, automatic launch cohort, quotas, reservations and redirects\n";

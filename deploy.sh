@@ -25,6 +25,12 @@ for config in admin.email google.client-id google.client-secret; do
 done
 chown root:www-data "$CONFIG/dataforseo.credentials"
 chmod 0640 "$CONFIG/dataforseo.credentials"
+# Install an independent secret for pseudonymous guest quota identifiers, never commit it.
+if [ ! -s "$CONFIG/guest.hash-key" ]; then
+  (umask 077; openssl rand -hex 32 > "$CONFIG/guest.hash-key")
+fi
+chown root:www-data "$CONFIG/guest.hash-key"
+chmod 0640 "$CONFIG/guest.hash-key"
 # Refresh the no-cost location catalogue at most once every seven days.
 # If first sync fails, stop before copying public files.
 python3 sync_locations.py --credentials "$CONFIG/dataforseo.credentials" --output "$CONFIG/locations.json"

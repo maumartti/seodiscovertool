@@ -50,13 +50,17 @@ try {
                 $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();
             }
             if(!$user||roleFor($user)==='blocked')accountRedirect($bad);
-            signInUser((int)$user['id']);accountRedirect(safeReturn($oauth['return'],$locale));
+            $user=autoApproveVerified($user);signInUser((int)$user['id']);accountRedirect(safeReturn($oauth['return'],$locale));
         }
         if($action==='verify'){
             $token=$_GET['token']??'';
             if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))accountRedirect(accountPage($locale).'?notice=verify_failed');
+            $hash=hash('sha256',$token);$now=time();
+            $q=$db->prepare('SELECT id FROM users WHERE verify_hash=? AND verify_until>=?');$q->execute([$hash,$now]);$id=$q->fetchColumn();
             $q=$db->prepare('UPDATE users SET verified=1,verify_hash=NULL,verify_until=NULL WHERE verify_hash=? AND verify_until>=?');
-            $q->execute([hash('sha256',$token),time()]);accountRedirect(accountPage($locale).'?notice='.($q->rowCount()===1?'verified':'verify_failed'));
+            $q->execute([$hash,$now]);$ok=$q->rowCount()===1;
+            if($ok&&$id){$q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$id]);if($verified=$q->fetch())autoApproveVerified($verified);}
+            accountRedirect(accountPage($locale).'?notice='.($ok?'verified':'verify_failed'));
         }
         $user=accountUser();
         if($action==='users'){
@@ -66,7 +70,8 @@ try {
             accountReply(200,['ok'=>true,'users'=>$rows]);
         }
         if($action!=='status')accountFail(404,'not_found');
-        accountReply(200,['ok'=>true,'user'=>$user?publicAccount($user):null,'google'=>oauthConfigured()]);
+        $guest=$user?null:['remaining'=>guestRemaining(guestIdentity(),gmdate('Y-m-d')),'limit'=>GUEST_TRIAL_QUERIES];
+        accountReply(200,['ok'=>true,'user'=>$user?publicAccount($user):null,'guest'=>$guest,'google'=>oauthConfigured()]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST'||!originAllowed()||!str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json'))accountFail(403,'forbidden');
     $body=file_get_contents('php://input',false,null,0,8193);$in=is_string($body)&&strlen($body)<=8192?json_decode($body,true):null;
@@ -87,7 +92,7 @@ try {
         $q=$db->prepare('SELECT * FROM users WHERE email=?');$q->execute([$email]);$found=$q->fetch();
         $hash=$found['password_hash']??'$2y$10$E2IPZti8uJcNWl/9KeD47eFQ6/aM9VaaWdZvGyo.D3DBj1nCFnLOC';
         if(!password_verify($pass,$hash)||!$found||!$found['password_hash']||roleFor($found)==='blocked')accountFail(401,'bad_login');
-        signInUser((int)$found['id']);accountReply(200,['ok'=>true,'user'=>publicAccount($found)]);
+        $found=autoApproveVerified($found);signInUser((int)$found['id']);accountReply(200,['ok'=>true,'user'=>publicAccount($found)]);
     }
     if($action==='logout'){$_SESSION=[];session_destroy();setcookie(session_name(),'', ['expires'=>time()-3600,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);accountReply(200,['ok'=>true]);}
     if(!$user||roleFor($user)==='blocked')accountFail(401,'sign_in');
@@ -109,7 +114,7 @@ try {
         if(!is_int($id)||$id===(int)$user['id']||!in_array($operation,['approve','free','pro','block','unblock'],true))accountFail(400,'invalid');
         $q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([$id]);$target=$q->fetch();if(!$target||roleFor($target)==='admin')accountFail(400,'invalid');
         if(in_array($operation,['approve','free','pro'],true)&&!$target['verified'])accountFail(400,'unverified');
-        if(in_array($operation,['approve','free','unblock'],true)&&($operation==='free'||$target['plan']==='free')&&(!$target['approved']||$target['blocked']||$target['plan']==='pro')&&(int)$db->query("SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0")->fetchColumn()>=50)accountFail(429,'cohort_full');
+        if(in_array($operation,['approve','free','unblock'],true)&&($operation==='free'||$target['plan']==='free')&&(!$target['approved']||$target['blocked']||$target['plan']==='pro')&&(int)$db->query("SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0")->fetchColumn()>=FREE_COHORT_LIMIT)accountFail(429,'cohort_full');
         $sql=match($operation){'approve'=>'approved=1','free'=>"plan='free',approved=1",'pro'=>"plan='pro',approved=1",'block'=>'blocked=1','unblock'=>'blocked=0'};
         $db->prepare('UPDATE users SET '.$sql.' WHERE id=?')->execute([$id]);accountReply(200,['ok'=>true]);
     }

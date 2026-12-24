@@ -36,16 +36,16 @@ $creds=@file_get_contents('/etc/seodiscovertool/dataforseo.credentials');
 if($creds===false||!str_contains($creds,':')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
 try {
     $user=accountUser();
-    if(!$user)fail(401,'Sign in to use this tool.','Inicia sesión para usar esta herramienta.');
-    $role=roleFor($user);
-    if(!in_array($role,['admin','free','pro'],true))fail(403,'Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.');
+    $role=$user?roleFor($user):'guest';
+    if($role==='guest')$GLOBALS['seoGuest']=guestIdentity();
+    if(!in_array($role,['admin','free','pro','guest'],true))fail(403,'Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.');
     $GLOBALS['seoUser']=$user;$GLOBALS['seoRequestRole']=$role;$GLOBALS['seoRequestDay']=gmdate('Y-m-d');
     session_write_close();
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
-if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Full link reports require Pro.','Los informes completos de enlaces requieren Pro.','pro_preview');
 try{assertDailyQueryAvailable($user);}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
+if(isFreeRequest()&&$mode==='links'&&($in['offset']??0)!==0)fail(403,'Extended link reports require Pro.','Los informes ampliados de enlaces requieren Pro.',isGuestRequest()?'guest_preview':'pro_preview');
 if ($mode==='links') {
     if (($in['report_confirmed']??null)!==true) fail(422,'Confirm the domain report estimate first.','Confirma primero el costo estimado del informe.');
     require_once __DIR__.'/domain-report.php';

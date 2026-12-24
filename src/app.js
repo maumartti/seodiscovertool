@@ -96,12 +96,24 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>n==null?'—':Number(n).toLocaleString(fmtLocale);
 const money=n=>n==null?'—':'$'+Number(n).toFixed(2);
 function absoluteUrl(s){let u;try{u=new URL(s)}catch{throw Error(t('Enter a valid absolute URL.','Ingresa una URL absoluta válida.'))}if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error(t('Use an HTTP or HTTPS URL without credentials.','Usa una URL HTTP o HTTPS sin credenciales.'));return u.href}
-const isFreePlan=data=>data?.plan==='free';
-function previewUpsell(shown,total=null){
+const isFreePlan=data=>['free','guest'].includes(data?.plan);
+const registerHref=()=> (locale==='en'?'':'/'+locale)+'/account/?'+new URLSearchParams({register:'1',return:location.pathname+location.search});
+function previewUpsell(shown,total=null,plan='free'){
+ if(plan==='guest')return '<div class="upgrade-preview"><div class="upgrade-lock" aria-hidden="true">◈</div><div><strong>'+esc(t('Keep researching for free','Sigue investigando gratis'))+'</strong><p>'+esc(t('Create a free account for up to 7 daily searches.','Crea una cuenta gratis para acceder a hasta 7 consultas diarias.'))+'</p></div><button type="button" class="button small" data-upgrade="guest_preview">'+esc(t('Create free account','Crear cuenta gratis'))+' →</button></div>';
  const detail=Number.isFinite(Number(total))&&total!=null&&Number(total)>shown?fmt(Number(total)-shown)+' '+t('additional matches found. Explore more with Pro.','coincidencias adicionales encontradas. Explora más con Pro.'):t('Explore larger reports and advanced results with Pro.','Explora informes más amplios y resultados avanzados con Pro.');
  return '<div class="upgrade-preview"><div class="upgrade-lock" aria-hidden="true">◈</div><div><strong>'+esc(t('Free preview','Vista previa gratuita'))+'</strong><p>'+esc(detail)+'</p></div><button type="button" class="button small" data-upgrade="pro_preview">'+esc(t('Unlock with Pro','Desbloquear con Pro'))+' →</button></div>';
 }
+function openGuestSignup(reason='guest_limit'){
+ const existing=$('upgrade-dialog');if(existing?.open)return;
+ const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog guest-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
+ const heading=reason==='guest_limit'?t('You’ve used your 2 free trial searches','Ya usaste tus 2 consultas de prueba'):t('Keep researching for free','Sigue investigando gratis');
+ const detail=reason==='guest_allowance'?t('Guest research is temporarily limited. Create an account to access the Free plan.','Las consultas de invitado están temporalmente limitadas. Crea una cuenta para acceder al plan Free.'):t('Create your free account to continue exploring keywords, competitors and backlinks.','Crea tu cuenta gratis para seguir explorando palabras clave, competidores y backlinks.');
+ dialog.innerHTML='<button class="upgrade-close" type="button" aria-label="'+esc(t('Close','Cerrar'))+'">×</button><div class="upgrade-modal-mark" aria-hidden="true">◈</div><span class="pill green">'+esc(t('Free access','Acceso gratuito'))+'</span><h2 id="upgrade-title">'+esc(heading)+'</h2><p>'+esc(detail)+'</p><div class="trial-stat"><strong>7</strong><span>'+esc(t('Daily searches with a free account','Consultas diarias con una cuenta gratis'))+'</span></div><ul><li>✓ '+esc(t('Search volume and SEO difficulty','Volumen de búsqueda y dificultad SEO'))+'</li><li>✓ '+esc(t('Keyword ideas and backlink previews','Ideas de palabras clave y vistas previas de backlinks'))+'</li><li>✓ '+esc(t('No credit card required','No requiere tarjeta de crédito'))+'</li></ul><a class="button upgrade-primary" href="'+esc(registerHref())+'">'+esc(t('Create free account','Crear cuenta gratis'))+' →</a><p class="subtle">'+esc(t('Verify your email or continue with Google. Usage limits apply.','Verifica tu correo o continúa con Google. Se aplican límites de uso.'))+'</p><button type="button" class="upgrade-later">'+esc(t('Maybe later','Quizás más tarde'))+'</button>';
+ if(!existing)document.body.append(dialog);
+ dialog.querySelector('.upgrade-close').addEventListener('click',()=>dialog.close());dialog.querySelector('.upgrade-later').addEventListener('click',()=>dialog.close());dialog.showModal();
+}
 function openUpgrade(reason='pro_preview'){
+ if(reason.startsWith('guest_')){openGuestSignup(reason);return;}
  const existing=$('upgrade-dialog');if(existing?.open)return;
  const dialog=existing||document.createElement('dialog');dialog.id='upgrade-dialog';dialog.className='upgrade-dialog';dialog.setAttribute('aria-labelledby','upgrade-title');
  const daily=reason==='daily_limit',allowance=reason==='api_allowance';
@@ -117,7 +129,8 @@ function openUpgrade(reason='pro_preview'){
 function checkResearchResponse(response,data){
  globalThis.refreshSEOAccount?.();
  if(!response.ok||!data.ok){
-  if(data.plan==='free'&&['daily_limit','api_allowance','pro_preview'].includes(data.error_code))openUpgrade(data.error_code);
+  if(data.plan==='guest'&&['guest_limit','guest_allowance','guest_preview'].includes(data.error_code))openUpgrade(data.error_code);
+  else if(data.plan==='free'&&['daily_limit','api_allowance','pro_preview'].includes(data.error_code))openUpgrade(data.error_code);
   throw Error(apiError(data));
  }
 }
@@ -145,7 +158,7 @@ function tableMeta(data){
  const header=cols.map(([key,label])=>'<th data-metric="'+key+'"><span class="metric-heading">'+ (key==='trend'?esc(label):'<button type="button" class="sortbtn" data-sort="'+key+'">'+esc(label)+(key===sort.key?(sort.dir===1?' ↑':' ↓'):' ↕')+'</button>')+'<button type="button" class="metric-info" aria-label="'+esc(t('About this metric','Acerca de esta métrica')+': '+label)+'" aria-describedby="metric-tooltip" aria-expanded="false">i</button></span></th>').join('');
  const html=(data.source==='google_ads'?'<div class="notice">'+esc(adsWarning())+'</div>':'')+'<div class="metrics keyword-metrics">'+countryMetric(data.country)+'<div class="metric"><small>'+t('Matching keywords','Coincidencias')+'</small><strong>'+fmt(data.total)+'</strong></div><div class="metric"><small>'+t('Results shown','Resultados mostrados')+'</small><strong>'+fmt(rows.length)+'</strong></div></div><div class="tablewrap"><table><thead><tr>'+header+'</tr></thead><tbody>'+sorted.map(r=>'<tr><td>'+esc(r.keyword)+'</td><td>'+fmt(r.volume)+'</td><td>'+(r.kd==null?'—':'<span class="pill '+(r.kd<=20?'green':r.kd<=50?'amber':'red')+'">'+fmt(r.kd)+'</span>')+'</td><td>'+money(r.cpc)+'</td><td>'+esc(adsLabels[r.ads]??r.ads??'—')+'</td><td>'+esc(intents[r.intent]??r.intent??'—')+'</td><td>'+trend(r.history)+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>':'')+'<p class="subtle">'+t('Source: DataForSEO. KD is organic difficulty; Ads competition is advertising competition. Metrics are estimates.','Fuente: DataForSEO. KD es dificultad orgánica; Ads es competencia publicitaria. Las métricas son estimaciones.')+'</p>';
  const csv=[[t('Keyword','Palabra clave'),t('Volume','Volumen'),'KD','CPC',t('Ads competition','Competencia Ads'),t('Intent','Intención')],...sorted.map(r=>[r.keyword,r.volume,r.kd,r.cpc,r.ads,r.intent])].map(r=>r.map(csvCell).join(',')).join('\r\n');
- show(html+(isFreePlan(data)&&(rows.length>=20||(Number(data.total)>rows.length&&rows.length>0))?previewUpsell(rows.length,data.total):''),rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
+ show(html+(isFreePlan(data)&&(rows.length>=20||(Number(data.total)>rows.length&&rows.length>0))?previewUpsell(rows.length,data.total,data.plan):''),rows.length?csv:'','keywords.csv');bindMetricTooltips();$('result-content').querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{sort={key:b.dataset.sort,dir:sort.key===b.dataset.sort?-sort.dir:(b.dataset.sort==='keyword'?1:-1)};tableMeta(data)}));
 }
 const domainSectionLabels=()=>({
  overview:t('Search visibility','Visibilidad en buscadores'),summary:t('Link profile — global','Perfil de enlaces — global'),
@@ -212,7 +225,7 @@ function domainReportView(report){
  const tablePanels=['keywords','competitors','backlinks','referrers'].map(key=>{
    const columns=cols[key],preview=['backlinks','referrers'].includes(key);
    const cap=preview?5:isFreePlan(report)?(key==='keywords'?5:3):Infinity;const rows=(s[key]?.items||[]).slice(0,cap);csvRows.push([], [domainSectionLabels()[key]],columns.map(c=>c[0]),...rows.map(r=>csvKeys[key].map(k=>r[k])));
-   return domainPanel(key,report,'<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(rows.length)+(s[key]?.total!=null?' / '+fmt(s[key].total):'')+'</p>'+reportTable(rows,columns,key),isFreePlan(report)?(s[key]&&rows.length>0&&(rows.length>=cap||Number(s[key].total)>rows.length)?previewUpsell(rows.length,s[key].total):''):preview?'<div class="report-actions"><a class="button secondary small" href="'+esc(linkReportHref(report.domain,key))+'" target="_blank" rel="noopener noreferrer">'+esc(key==='backlinks'?t('View all backlinks','Ver todos los backlinks'):t('View all referring domains','Ver todos los dominios referentes'))+' →</a></div>':'');
+   return domainPanel(key,report,'<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(rows.length)+(s[key]?.total!=null?' / '+fmt(s[key].total):'')+'</p>'+reportTable(rows,columns,key),isFreePlan(report)?(s[key]&&rows.length>0&&(rows.length>=cap||Number(s[key].total)>rows.length)?previewUpsell(rows.length,s[key].total,report.plan):''):preview?'<div class="report-actions"><a class="button secondary small" href="'+esc(linkReportHref(report.domain,key))+'" target="_blank" rel="noopener noreferrer">'+esc(key==='backlinks'?t('View all backlinks','Ver todos los backlinks'):t('View all referring domains','Ver todos los dominios referentes'))+' →</a></div>':'');
  }).join('');
  const html='<div class="report-intro"><div><h2>'+esc(report.domain)+'</h2><p class="subtle">'+esc(t('Search market','Mercado de búsqueda'))+': '+esc(report.country?.name)+' · '+esc(report.languageName||'')+'</p></div></div>'+
  '<div class="metrics domain-metrics">'+countryMetric(report.country)+domainMetric(labels.authority,domainNumber(b.rank),t('DataForSEO link authority, not Moz DA or Ahrefs DR.','Autoridad de enlaces de DataForSEO, no DA de Moz ni DR de Ahrefs.'))+domainMetric(labels.traffic,domainNumber(o.etv))+domainMetric(labels.organic,domainNumber(o.count))+domainMetric(labels.backlinks,domainNumber(b.backlinks))+domainMetric(labels.referring,domainNumber(b.referring_domains))+domainMetric(labels.spam,domainNumber(b.backlinks_spam_score))+domainMetric(labels.paid,domainNumber(p.etv))+'</div>'+
@@ -247,7 +260,7 @@ function linksReportView(report){
  '<div class="metrics domain-metrics">'+domainMetric(labels.authority,domainNumber(b.rank))+domainMetric(labels.backlinks,domainNumber(b.backlinks))+domainMetric(labels.referring,domainNumber(b.referring_domains))+domainMetric(labels.spam,domainNumber(b.backlinks_spam_score))+'</div>'+
  '<div class="link-tabs" role="group" aria-label="'+esc(t('Report type','Tipo de informe'))+'">'+['backlinks','referrers'].map(type=>'<button type="button" class="button small '+(type===key?'':'secondary')+'" data-link-list="'+type+'" aria-pressed="'+(type===key)+'">'+esc(type==='backlinks'?labels.backlinks:labels.referring)+'</button>').join('')+'</div>'+
  '<section class="report-panel"><h3>'+esc(label)+'</h3>'+(!s[key]?'<p class="notice error">'+esc(t('This section is unavailable.','Esta sección no está disponible.'))+'</p>':'<p class="subtle">'+esc(t('Results shown','Resultados mostrados'))+': '+(rows.length?fmt(offset+1)+'–'+fmt(offset+rows.length):'0')+(total!=null?' / '+fmt(total):'')+'</p>'+reportTable(rows,columns,key))+
- (isFreePlan(report)?(rows.length&&(rows.length>=5||Number(total)>rows.length)?previewUpsell(rows.length,total):''):'<div class="report-pagination"><button type="button" class="button secondary small" data-link-offset="'+Math.max(0,offset-linkPageSize)+'" '+(offset===0?'disabled':'')+'>'+esc(t('Previous page','Página anterior'))+'</button><span class="subtle">'+esc(t('Page','Página'))+' '+fmt(offset/linkPageSize+1)+'</span><button type="button" class="button secondary small" data-link-offset="'+(offset+linkPageSize)+'" '+(!next?'disabled':'')+'>'+esc(t('Next page','Página siguiente'))+' →</button></div>')+'</section>'+
+ (isFreePlan(report)?(rows.length&&(rows.length>=5||Number(total)>rows.length)?previewUpsell(rows.length,total,report.plan):''):'<div class="report-pagination"><button type="button" class="button secondary small" data-link-offset="'+Math.max(0,offset-linkPageSize)+'" '+(offset===0?'disabled':'')+'>'+esc(t('Previous page','Página anterior'))+'</button><span class="subtle">'+esc(t('Page','Página'))+' '+fmt(offset/linkPageSize+1)+'</span><button type="button" class="button secondary small" data-link-offset="'+(offset+linkPageSize)+'" '+(!next?'disabled':'')+'>'+esc(t('Next page','Página siguiente'))+' →</button></div>')+'</section>'+
  '<p class="subtle">'+esc(t('Results depend on the provider index. Download exports this page only.','Los resultados dependen del índice del proveedor. La descarga exporta únicamente esta página.'))+'</p>';
  show(html,rows.length?csv:'',key+'-page-'+(offset/linkPageSize+1)+'.csv');bindReportSorting();
  $('result-content').querySelectorAll('[data-link-offset]').forEach(button=>button.addEventListener('click',()=>requestLinksPage(report.domain,key,Number(button.dataset.linkOffset))));
@@ -330,7 +343,7 @@ function leadsView(data){
  }).join('')+'</tbody></table></div>';
  if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
  html+='<p class="subtle">'+t('Priority score: no phone = 0; website not listed with a phone = 100; weak authority (≤20) and traffic (<100) = 80; one weak metric = 55; otherwise = 20. Missing SEO data is not scored. Verify listings before contacting businesses.','Puntaje: sin teléfono = 0; web no indicada con teléfono = 100; autoridad (≤20) y tráfico (<100) bajos = 80; un indicador bajo = 55; resto = 20. No se puntúa si faltan métricas SEO. Verifica las fichas antes de contactar negocios.')+'</p>';
- show(html+(isFreePlan(data)&&rows.length>=10?previewUpsell(rows.length):''));
+ show(html+(isFreePlan(data)&&rows.length>=10?previewUpsell(rows.length,null,data.plan):''));
  $('lead-filter')?.addEventListener('change',e=>{leadFilter=e.target.value;leadsView(data)});
 }
 
@@ -409,7 +422,7 @@ async function submit(e){
   }
  }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true)}finally{button.disabled=['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads'))}
 }
-$('limit')?.addEventListener('change',()=>{if(globalThis.SEOAccount?.role==='free'&&Number(val('limit'))>20){$('limit').value='20';openUpgrade('pro_preview')}});
+$('limit')?.addEventListener('change',()=>{if((globalThis.SEOAccount?.role==='free'||!globalThis.SEOAccount)&&Number(val('limit'))>20){$('limit').value='20';openUpgrade(globalThis.SEOAccount?'pro_preview':'guest_preview')}});
 form?.addEventListener('submit',submit);
 $('copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(output);status(t('Copied.','Copiado.'))}catch{status(t('Clipboard unavailable. Use Download.','Portapapeles no disponible. Usa Descargar.'),true)}});
 $('download')?.addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([output],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});

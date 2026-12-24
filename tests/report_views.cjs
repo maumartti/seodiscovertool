@@ -67,4 +67,18 @@ links.modalReason=null;assert.throws(()=>vm.runInContext("checkResearchResponse(
 for(const c of [domain,links,leads]){assert.doesNotMatch(c.rendered,/Request cost|report-cost|\$0\.0[0-9]+/);}
 const ideas=context('ideas');ideas.data={country,cost:.0132,total:1};ideas.items=[{keyword:'keyword',volume:100,kd:10,cpc:3.25}];
 vm.runInContext('rows=items;tableMeta(data)',ideas);assert.doesNotMatch(ideas.rendered,/Request cost|\$0\.0132/);assert.match(ideas.rendered,/\$3\.25/);
-console.log('PASS: report views, free preview/CSV limits and free-only upgrade notices.');
+links.report.plan='guest';links.report.list_type='backlinks';links.report.offset=0;
+vm.runInContext('linksReportView(report)',links);
+assert.match(links.rendered,/Create free account/);assert.doesNotMatch(links.rendered,/test-5|data-link-offset=/);
+links.modalReason=null;
+assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'guest',error_code:'guest_limit',error:'trial used'})",links));
+assert.equal(links.modalReason,'guest_limit');
+assert.equal(vm.runInContext("isFreePlan({plan:'guest'})",links),true);
+const trial=context('ideas');trial.location.pathname='/keyword-research-tool/';
+const dialog={open:false,innerHTML:'',setAttribute(){},querySelector(){return {addEventListener(){}}},showModal(){this.open=true}};
+trial.document.createElement=()=>dialog;trial.document.body={append(){}};
+vm.runInContext("openUpgrade('guest_limit')",trial);
+assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/2 free trial searches/);
+assert.match(dialog.innerHTML,/Daily searches with a free account/);assert.match(dialog.innerHTML,/register=1/);
+assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
+console.log('PASS: report views, guest and free previews, registration prompt and plan-specific notices.');

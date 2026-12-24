@@ -2,6 +2,10 @@
 declare(strict_types=1);
 // Account data is private, outside the document root. No provider secrets in sessions or client JSON.
 const SEO_ORIGIN='https://seodiscovertool.com';
+const GUEST_TRIAL_QUERIES=2;
+const GUEST_TRIAL_TTL=7776000; // 90 days, not a recurring daily trial.
+const GUEST_DAILY_BUDGET_MICROS=500000;
+const FREE_COHORT_LIMIT=50;
 const FREE_DAILY_QUERIES=7;
 const PRO_DAILY_QUERIES=200;
 const FREE_KEYWORD_IDEAS=20;
@@ -28,6 +32,10 @@ function accountDb(): PDO {
       bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL
     ); CREATE TABLE IF NOT EXISTS pro_interest (
       user_id INTEGER PRIMARY KEY REFERENCES users(id), requested_at TEXT NOT NULL
+    ); CREATE TABLE IF NOT EXISTS guest_quota (
+      bucket TEXT PRIMARY KEY, queries INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL
+    ); CREATE TABLE IF NOT EXISTS guest_spend (
+      day TEXT PRIMARY KEY, micros INTEGER NOT NULL DEFAULT 0
     );");
     return $db;
 }
@@ -54,7 +62,15 @@ function accountUser(): ?array {
     authSession();$id=$_SESSION['uid']??null;
     if(!is_int($id))return null;
     $q=accountDb()->prepare('SELECT * FROM users WHERE id=?');$q->execute([$id]);$user=$q->fetch();
-    return $user?:null;
+    return $user?autoApproveVerified($user):null;
+}
+// Atomically activate verified, unblocked free accounts while the launch cohort has space.
+function autoApproveVerified(array $user): array {
+    if(roleFor($user)!=='pending'||empty($user['verified'])||!empty($user['blocked'])||$user['plan']!=='free')return $user;
+    $q=accountDb()->prepare("UPDATE users SET approved=1 WHERE id=? AND verified=1 AND approved=0 AND blocked=0 AND plan='free' AND (SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0)<CAST(? AS INTEGER)");
+    $q->execute([(int)$user['id'],FREE_COHORT_LIMIT]);
+    $q=accountDb()->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$user['id']]);
+    return $q->fetch()?:$user;
 }
 function signInUser(int $id): void {
     authSession();session_regenerate_id(true);$_SESSION=['uid'=>$id,'auth_at'=>time()];
@@ -76,6 +92,63 @@ function authLimit(string $type,string $key,int $max,int $window=3600): bool {
     $q=$db->prepare('SELECT hits FROM auth_limits WHERE bucket=?');$q->execute([$bucket]);return (int)$q->fetchColumn()<=$max;
 }
 function accountIp(): string {return (string)($_SERVER['REMOTE_ADDR']??'unknown');}
+// Guests get two one-time trials per essential cookie, and at most two per network per UTC day.
+function guestIdentity(): array {
+    $secret=accountConfig('guest.hash-key');
+    if(!preg_match('/^[a-f0-9]{64}$/D',$secret))throw new RuntimeException('Guest protection is not configured');
+    $token=$_COOKIE['SDT_TRIAL']??'';
+    if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token)){
+        $token=bin2hex(random_bytes(32));
+        setcookie('SDT_TRIAL',$token,['expires'=>time()+GUEST_TRIAL_TTL,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+        $_COOKIE['SDT_TRIAL']=$token;
+    }
+    // Do not trust client-supplied X-Forwarded-For. Group IPv6 addresses by /64.
+    $ip=accountIp();$packed=@inet_pton($ip);
+    $network=$packed===false?'unknown':(strlen($packed)===16?substr($packed,0,8):$packed);
+    return ['browser'=>hash_hmac('sha256','browser:'.$token,$secret),'network'=>hash_hmac('sha256','network:'.$network,$secret)];
+}
+function guestBuckets(array $guest,string $day): array {
+    return ['b:'.$guest['browser'],'n:'.$guest['network'].':'.$day];
+}
+function guestRemaining(array $guest,string $day): int {
+    $q=accountDb()->prepare('SELECT COALESCE(MAX(queries),0) FROM guest_quota WHERE bucket IN (?,?) AND expires>?');
+    $q->execute([...guestBuckets($guest,$day),time()]);
+    return max(0,GUEST_TRIAL_QUERIES-(int)$q->fetchColumn());
+}
+function consumeGuestQuery(array $guest,string $day): bool {
+    $db=accountDb();$now=time();$db->beginTransaction();
+    try{
+        $db->prepare('DELETE FROM guest_quota WHERE expires<=?')->execute([$now]);
+        $q=$db->prepare('INSERT INTO guest_quota(bucket,queries,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET queries=queries+1 WHERE queries<?');
+        foreach(guestBuckets($guest,$day) as $i=>$bucket){
+            $q->execute([$bucket,$now+($i===0?GUEST_TRIAL_TTL:172800),GUEST_TRIAL_QUERIES]);
+            if($q->rowCount()!==1){$db->rollBack();return false;}
+        }
+        $db->commit();return true;
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+function refundGuestQuery(array $guest,string $day): void {
+    accountDb()->prepare('UPDATE guest_quota SET queries=MAX(0,queries-1) WHERE bucket IN (?,?)')->execute(guestBuckets($guest,$day));
+}
+function guestSpend(string $day): int {
+    $q=accountDb()->prepare('SELECT micros FROM guest_spend WHERE day=?');$q->execute([$day]);
+    return (int)$q->fetchColumn();
+}
+function sharedFreeSpend(string $day): int {
+    $q=accountDb()->prepare('SELECT COALESCE(SUM(free_micros),0) FROM usage WHERE day=?');$q->execute([$day]);
+    return (int)$q->fetchColumn()+guestSpend($day);
+}
+// All reservations (guests and accounts) run inside the existing global provider lock.
+function reserveGuestBudget(float $reserve,string $day): bool {
+    $micro=(int)ceil($reserve*1000000);
+    if(guestSpend($day)+$micro>GUEST_DAILY_BUDGET_MICROS||sharedFreeSpend($day)+$micro>1000000)return false;
+    accountDb()->prepare('INSERT INTO guest_spend(day,micros) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET micros=micros+excluded.micros')->execute([$day,$micro]);
+    return true;
+}
+function settleGuestBudget(float $reserve,float $actual,string $day): void {
+    $delta=(int)ceil($actual*1000000)-(int)ceil($reserve*1000000);
+    accountDb()->prepare('UPDATE guest_spend SET micros=MAX(0,micros+?) WHERE day=?')->execute([$delta,$day]);
+}
 function usageTotals(int $id): array {
     $db=accountDb();$day=gmdate('Y-m-d');$month=gmdate('Y-m-'). '01';
     $q=$db->prepare('SELECT COALESCE(SUM(CASE WHEN day=? THEN queries ELSE 0 END),0) AS queries, COALESCE(SUM(CASE WHEN day>=? THEN micros ELSE 0 END),0) AS micros FROM usage WHERE user_id=?');
@@ -114,8 +187,7 @@ function reserveUserBudget(array $user,float $reserve): bool {
         $limit=monthlyAllowanceMicros($role);
         if(usageTotals($id)['micros']+$micro>$limit)return false;
         if($role==='free'){
-            $q=$db->prepare('SELECT COALESCE(SUM(free_micros),0) FROM usage WHERE day=?');$q->execute([$day]);
-            if((int)$q->fetchColumn()+$micro>1000000)return false;
+            if(sharedFreeSpend($day)+$micro>1000000)return false;
         }
     }
     $q=$db->prepare('UPDATE usage SET micros=micros+?,free_micros=free_micros+? WHERE user_id=? AND day=?');
@@ -128,28 +200,43 @@ function settleUserBudget(array $user,float $reserve,float $actual): void {
     $day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');$role=$GLOBALS['seoRequestRole']??roleFor($user);
     accountDb()->prepare('UPDATE usage SET micros=MAX(0,micros+?),free_micros=MAX(0,free_micros+?) WHERE user_id=? AND day=?')->execute([$delta,$role==='free'?$delta:0,(int)$user['id'],$day]);
 }
-function isFreeRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='free';}
+function isGuestRequest(): bool {return ($GLOBALS['seoRequestRole']??null)==='guest';}
+function isFreeRequest(): bool {return in_array($GLOBALS['seoRequestRole']??null,['guest','free'],true);}
+function failGuestLimit(): never {fail(429,'Your 2 guest searches are used. Create a free account to continue.','Ya usaste tus 2 consultas de invitado. Crea una cuenta gratis para continuar.','guest_limit');}
 function failDailyLimit(): never {fail(429,'Daily query limit reached. Try tomorrow.','Límite diario de consultas alcanzado. Prueba mañana.','daily_limit');}
-function assertDailyQueryAvailable(array $user): void {
+function assertDailyQueryAvailable(?array $user): void {
+    if(isGuestRequest()){if(guestRemaining($GLOBALS['seoGuest'],$GLOBALS['seoRequestDay'])===0)failGuestLimit();return;}
     $role=roleFor($user);
     if($role!=='admin'&&usageTotals((int)$user['id'])['queries']>=($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES))failDailyLimit();
 }
 function consumeCurrentQuery(): void {
     if(!empty($GLOBALS['seoQueryConsumed']))return;
-    if(!consumeQuery($GLOBALS['seoUser']))failDailyLimit();
+    if(isGuestRequest()){if(!consumeGuestQuery($GLOBALS['seoGuest'],$GLOBALS['seoRequestDay']))failGuestLimit();}
+    elseif(!consumeQuery($GLOBALS['seoUser']))failDailyLimit();
     $GLOBALS['seoQueryConsumed']=true;
 }
 function refundCurrentQuery(): void {
     if(empty($GLOBALS['seoQueryConsumed']))return;
-    accountDb()->prepare('UPDATE usage SET queries=MAX(0,queries-1) WHERE user_id=? AND day=?')->execute([(int)$GLOBALS['seoUser']['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d')]);
+    if(isGuestRequest())refundGuestQuery($GLOBALS['seoGuest'],$GLOBALS['seoRequestDay']);
+    else accountDb()->prepare('UPDATE usage SET queries=MAX(0,queries-1) WHERE user_id=? AND day=?')->execute([(int)$GLOBALS['seoUser']['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d')]);
     $GLOBALS['seoQueryConsumed']=false;
 }
 function reserveCurrentUser(float $reserve): void {
     // All live handlers hold the provider lock. A provider-budget rejection should not use up a query.
     consumeCurrentQuery();
+    if(isGuestRequest()){
+        if(!reserveGuestBudget($reserve,$GLOBALS['seoRequestDay'])){
+            refundCurrentQuery();
+            fail(429,'Guest live research is temporarily limited. Create a free account or try again later.','Las consultas de invitado están temporalmente limitadas. Crea una cuenta gratis o intenta más tarde.','guest_allowance');
+        }
+        return;
+    }
     if(!reserveUserBudget($GLOBALS['seoUser'],$reserve)){
         refundCurrentQuery();
         fail(429,'New-data allowance reached. Saved results may still be available.','Cupo de datos nuevos alcanzado. Es posible que aún puedas consultar resultados guardados.','api_allowance');
     }
 }
-function settleCurrentUser(float $reserve,float $actual): void {settleUserBudget($GLOBALS['seoUser'],$reserve,$actual);}
+function settleCurrentUser(float $reserve,float $actual): void {
+    if(isGuestRequest())settleGuestBudget($reserve,$actual,$GLOBALS['seoRequestDay']);
+    else settleUserBudget($GLOBALS['seoUser'],$reserve,$actual);
+}
