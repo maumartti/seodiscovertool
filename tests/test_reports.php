@@ -27,7 +27,7 @@ check(count($full['items'])===50&&$full['total']===125,'backlink page size and t
 $summary=domainSection('summary',['rank'=>22,'info'=>['target_spam_score'=>7]]);
 check($summary['rank']===22&&$summary['target_spam_score']===7&&$summary['backlinks']===null,'summary mapping');
 $rows=localMapRows([['type'=>'maps_search','title'=>'Test Dental','place_id'=>'1','phone'=>'+12025550123','url'=>'https://test-dental.example/'],['type'=>'maps_search','title'=>'Duplicate','place_id'=>'1'],['type'=>'maps_search','title'=>'Social','url'=>'https://instagram.com/testdental/'],['type'=>'maps_search','title'=>'No site']],2,fn($u)=>'signed');
-check(count($rows['items'])===2&&$rows['available_count']===3,'Maps result cap and deduplication');
+check(count($rows['items'])===2&&$rows['available_count']===3&&$rows['items'][0]['maps_place_id']==='1','Maps result cap, deduplication and place ID');
 check($rows['items'][0]['contact_token']==='signed'&&!isset($rows['items'][0]['rank'])&&$rows['items'][1]['profile_only']&&$rows['items'][1]['contact_token']===null,'Maps-only result and public profile');
 $found=contactExtract('<a href="mailto:info@dental.example">Email</a><a href="https://www.instagram.com/dental/?utm=x">IG</a><a href="https://facebook.com/sharer.php?u=test">Share</a><script>internal@hidden.example</script>');
 check($found['emails']===['info@dental.example']&&$found['socials']===['Instagram'=>'https://www.instagram.com/dental/'],'public email and socials, no share or script');

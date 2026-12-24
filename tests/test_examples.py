@@ -41,6 +41,17 @@ class ExamplesTest(unittest.TestCase):
             for lang in LANGUAGES:
                 self.assertIn(panel,toolpage(lang,tool))
 
+    def test_local_demo_contact_design(self):
+        panel=example_panel('leads')
+        self.assertIn('<th scope="col">WhatsApp</th>',panel)
+        self.assertNotIn('Rating / reviews',panel)
+        self.assertEqual(panel.count('class="lead-map-link demo-contact"'),10)
+        self.assertEqual(panel.count('class="whatsapp-link demo-contact"'),10)
+        self.assertEqual(panel.count('class="lead-phone demo-contact"'),10)
+        self.assertIn('social-chip social-fb demo-contact',panel)
+        self.assertIn('social-chip social-ig demo-contact',panel)
+        self.assertNotIn('href=',panel)
+
     def test_complete_snapshot_is_read_only_and_capped(self):
         # Synthetic test-only rows; production values come from the provider snapshot.
         fixture={'domain':'heiwork.com','captured_at':'2026-12-24','source':'dataforseo','sections':{

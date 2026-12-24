@@ -98,9 +98,13 @@ for(const mode of ['volume','difficulty']){
  if(mode==='volume')assert.match(c.rendered,/data-chart="line"/);
  assert.equal(c.exportName,mode==='volume'?'keyword-volume.csv':'keyword-difficulty.csv');
 }
-const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',phone:'+12025550123',website:'https://example.com',contact_token:'signed',socials:{Instagram:'https://instagram.com/test'},emails:['info@dental.example']},{name:'No site',opportunity:100}]};
+const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'en',languageName:'English',city:'Miami',term:'dentists',cost:.043,items:[{name:'Dentist',address:'1 Test St',maps_place_id:'ChIJ-test_123',phone:'+12025550123',website:'https://example.com',contact_token:'signed',socials:{Instagram:'https://instagram.com/test'},emails:['info@dental.example']},{name:'No site',opportunity:100}]};
 vm.runInContext('leadsView(data)',leads);
-assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/https:\/\/wa.me\/12025550123/);assert.match(leads.rendered,/tel:\+12025550123/);assert.match(leads.rendered,/info@dental.example/);assert.match(leads.rendered,/instagram.com\/test/);assert.doesNotMatch(leads.rendered,/Estimated organic visits|Opportunity score/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
+assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/<th>WhatsApp<\/th>/);assert.doesNotMatch(leads.rendered,/Rating \/ reviews/);assert.match(leads.rendered,/class="lead-map-link" href="https:\/\/www.google.com\/maps\/search\/\?api=1&amp;query=Dentist/);assert.match(leads.rendered,/query_place_id=ChIJ-test_123/);assert.match(leads.rendered,/class="social-chip social-ig"[^>]+aria-label="Instagram"/);assert.match(leads.rendered,/https:\/\/wa.me\/12025550123/);assert.match(leads.rendered,/tel:\+12025550123/);assert.match(leads.rendered,/info@dental.example/);assert.match(leads.rendered,/instagram.com\/test/);assert.doesNotMatch(leads.rendered,/Estimated organic visits|Opportunity score/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
+assert.match(vm.runInContext("leadWhatsApp({phone:'099 123 456'},{iso:'UY'})",leads),/wa.me\/59899123456/);
+assert.match(vm.runInContext("leadWhatsApp({phone:'998 123 4567'},{iso:'MX'})",leads),/wa.me\/529981234567/);
+assert.match(vm.runInContext("leadWhatsApp({phone:'0012025550123'},{iso:'UY'})",leads),/wa.me\/12025550123/);
+assert.doesNotMatch(vm.runInContext("leadWhatsApp({phone:'12345'},{iso:'UY'})",leads),/href=/);
 leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
 vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
 assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,2);

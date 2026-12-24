@@ -27,7 +27,7 @@ function localMapRows(array $items,int $rowLimit,?callable $sign=null): array {
         if($url&&preg_match('/(^|\.)(google\.com|google\.com\.mx|maps\.app\.goo\.gl|goo\.gl)$/',contactHost($url)))$url=null;
         $profile=$url&&contactProfileOnly($url);$socials=[];
         if($url&&($net=contactNetwork($url)))$socials[$net]=$url;
-        $rows[]=['name'=>$item['title'],'address'=>$item['address']??null,'city'=>$item['address_info']['city']??null,'phone'=>$item['phone']??null,'website'=>$url,'profile_only'=>(bool)$profile,'category'=>$item['category']??null,'rating'=>$item['rating']['value']??null,'reviews'=>$item['rating']['votes_count']??null,'map_position'=>$item['rank_group']??null,'socials'=>$socials,'emails'=>[],'contact_token'=>$url&&!$profile&&$sign?$sign($url):null];
+        $rows[]=['name'=>$item['title'],'maps_place_id'=>is_string($item['place_id']??null)?$item['place_id']:null,'address'=>$item['address']??null,'city'=>$item['address_info']['city']??null,'phone'=>$item['phone']??null,'website'=>$url,'profile_only'=>(bool)$profile,'category'=>$item['category']??null,'rating'=>$item['rating']['value']??null,'reviews'=>$item['rating']['votes_count']??null,'map_position'=>$item['rank_group']??null,'socials'=>$socials,'emails'=>[],'contact_token'=>$url&&!$profile&&$sign?$sign($url):null];
     }
     return ['items'=>$rows,'available_count'=>$available];
 }

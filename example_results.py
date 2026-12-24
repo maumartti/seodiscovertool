@@ -25,11 +25,11 @@ def sparkline(index, volume):
     return Html('<span class="trend demo-trend" aria-label="Illustrative monthly trend">' +
                 ''.join(f'<i style="height:{height}px"></i>' for height in heights) + '</span>')
 
-def table(columns, rows, limit=10):
+def table(columns, rows, limit=10, extra_class=""):
     assert len(rows) <= limit and all(len(row) == len(columns) for row in rows)
     if not rows:
         return '<p class="demo-caption">No saved rows are available for this section yet.</p>' 
-    return '<div class="tablewrap"><table class="demo-table"><thead><tr>' + ''.join(
+    return '<div class="tablewrap"><table class="demo-table'+(' '+extra_class if extra_class else '')+'"><thead><tr>' + ''.join(
         f'<th scope="col">{h(label)}</th>' for label in columns) + '</tr></thead><tbody>' + ''.join(
         '<tr>' + ''.join(f'<td>{cell(value)}</td>' for value in row) + '</tr>' for row in rows
     ) + '</tbody></table></div>'
@@ -164,15 +164,22 @@ def panel_contents(mode):
              for i, name in enumerate(sources)])
     if mode == 'leads':
         names = ['Northfield Dental Studio','Silverleaf Family Dental','Maple Lane Dental','Brightview Orthodontics','Harbor Dental Care','Clearbrook Dental','Summit Smile Studio','Evergreen Dental Group','Oakside Dental','Westfield Family Dental']
+        def social_icon(network, code, mark=""):
+            return f'<span class="social-chip social-{code} demo-contact" title="{h(network)} · Demo only"><span class="social-icon" aria-hidden="true">{h(mark)}</span></span>'
         def lead(i, name):
             domain = name.lower().replace(' ','-') + '.example'
-            site = pill('Website not listed','amber') if i in (0,4) else domain
-            email = '—' if i in (0,4,7) else 'hello@'+domain
-            social = 'Instagram · Facebook' if i%3==0 else 'Facebook' if i%3==1 else '—'
-            return (Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small>'), f'+1 202-555-01{i:02}', f'{4.9-i%4*.1:.1f} / {42+i*17}', site, email, social)
+            site = pill('Website not listed','amber') if i in (0,4) else Html(f'<span class="demo-url demo-contact">{h(domain)}</span>')
+            email = '—' if i in (0,4,7) else Html(f'<span class="lead-email demo-contact">hello@{h(domain)}</span>')
+            fb = social_icon('Facebook','fb','f')
+            ig = social_icon('Instagram','ig')
+            social = Html('<div class="social-list">'+(fb+ig if i%3==0 else fb if i%3==1 else '—')+'</div>')
+            business = Html(f'<strong>{h(name)}</strong><small class="lead-address">Sample City · Dental clinic</small><span class="lead-map-link demo-contact" title="Demo only"><span class="lead-map-icon" aria-hidden="true"></span> Map</span>')
+            phone = Html(f'<span class="lead-phone demo-contact" title="Demo number">+1 202-555-01{i:02}</span>')
+            whatsapp = Html('<span class="whatsapp-link demo-contact" title="Demo only">Try WhatsApp</span>')
+            return (business, phone, whatsapp, site, email, social)
         return metrics([('Businesses found','10'), ('Website not listed','2'), ('Phone listed','10')]) + table(
-            ['Business','Phone','Rating / reviews','Website','Email','Social profiles'],
-            [lead(i,name) for i,name in enumerate(names)])
+            ['Business','Phone','WhatsApp','Website','Email','Social profiles'],
+            [lead(i,name) for i,name in enumerate(names)], extra_class='lead-table demo-lead-table')
     if mode == 'serp':
         path,title,description = PAGES[0]
         preview = f'<div class="demo-serp"><span>{h("https://"+DEMO_DOMAIN+path)}</span><strong>{h(title)}</strong><p>{h(description)}</p></div>'

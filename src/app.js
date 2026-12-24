@@ -426,13 +426,49 @@ function keywordFocusView(data){
 }
 
 let leadFilter='all',activeLeadsReport=null;
-function leadPhone(r){
- const phone=String(r.phone||'').trim(),digits=phone.replace(/\D/g,'');
+// Explicit international numbers are preserved. Recognize familiar national formats
+// using the chosen market, without guessing an international number for ambiguous fragments.
+const leadDialFormats={
+ US:['1',10,10],CA:['1',10,10],MX:['52',10,10],UY:['598',8,8,true],AR:['54',10,11,true],BR:['55',10,11,true],CL:['56',9,9],CO:['57',10,10],PE:['51',9,9],EC:['593',8,9,true],PY:['595',9,9,true],BO:['591',8,8],VE:['58',10,10,true],CR:['506',8,8],PA:['507',7,8],GT:['502',8,8],HN:['504',8,8],SV:['503',8,8],NI:['505',8,8],DO:['1',10,10],PR:['1',10,10],
+ ES:['34',9,9],PT:['351',9,9],FR:['33',9,9,true],DE:['49',5,13,true],IT:['39',6,11],GB:['44',9,10,true],IE:['353',7,9,true],NL:['31',9,9,true],BE:['32',8,9,true],CH:['41',9,9,true],AT:['43',7,13,true],SE:['46',7,10,true],NO:['47',8,8],DK:['45',8,8],FI:['358',5,12,true],PL:['48',9,9],CZ:['420',9,9],SK:['421',9,9,true],GR:['30',10,10],RO:['40',9,9,true],HU:['36',8,9],BG:['359',7,9,true],HR:['385',8,9,true],SI:['386',8,8,true],RS:['381',8,9,true],EE:['372',7,8],LV:['371',8,8],LT:['370',8,8],UA:['380',9,9,true],TR:['90',10,10,true],
+ AU:['61',9,9,true],NZ:['64',8,10,true],IN:['91',10,10,true],PK:['92',10,10,true],BD:['880',10,10,true],JP:['81',9,10,true],KR:['82',8,10,true],CN:['86',10,11,true],HK:['852',8,8],TW:['886',8,9,true],SG:['65',8,8],MY:['60',8,10,true],PH:['63',10,10,true],ID:['62',8,12,true],TH:['66',8,9,true],VN:['84',9,10,true],ZA:['27',9,9,true],NG:['234',10,10,true],KE:['254',9,9,true],EG:['20',9,10,true],MA:['212',9,9,true],AE:['971',8,9,true],SA:['966',9,9,true],IL:['972',8,9,true]
+};
+function leadPhoneParts(raw,country){
+ const phone=String(raw||'').trim();
+ const clean=phone.replace(/\s*(?:ext\.?|x|anexo)\s*\d+$/i,'').trim();
+ const digits=clean.replace(/\D/g,'');
+ if(!/^(?:\+)?[\d\s().-]+$/.test(clean)||digits.length<5||digits.length>17)return {phone,tel:'',international:''};
+ let international=clean.startsWith('+')?digits:clean.startsWith('00')?digits.slice(2):'';
+ if(!international){
+  const spec=leadDialFormats[String(country?.iso||'').toUpperCase()];
+  if(spec){
+   const [prefix,min,max,trunk]=spec;
+   const local=trunk&&digits.startsWith('0')?digits.slice(1):digits;
+   const already=digits.startsWith(prefix)?digits.slice(prefix.length):'';
+   if(already.length>=min&&already.length<=max&&(local.length>max||(min===max&&digits.length===min+prefix.length)))international=digits;
+   else if(local.length>=min&&local.length<=max)international=prefix+local;
+  }
+ }
+ if(!/^[1-9]\d{6,14}$/.test(international))international='';
+ return {phone,tel:international?'+'+international:digits,international};
+}
+function leadPhone(r,country){
+ const {phone,tel}=leadPhoneParts(r.phone,country);
+ return !phone?'—':tel?'<a class="lead-phone" href="tel:'+esc(tel)+'">'+esc(phone)+'</a>':esc(phone);
+}
+function leadWhatsApp(r,country){
+ const {phone,international}=leadPhoneParts(r.phone,country);
  if(!phone)return '—';
- if(!/^[+\d\s().-]+$/.test(phone)||digits.length<5||digits.length>15)return esc(phone);
- const international=phone.startsWith('+')?digits:phone.startsWith('00')?digits.slice(2):'';
- const link='<a class="lead-phone" href="tel:'+esc(international?'+'+international:digits)+'">'+esc(phone)+'</a>';
- return link+(international.length>=7?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'))+'">'+esc(t('Try WhatsApp','Probar WhatsApp'))+' ↗</a>':'');
+ const label=esc(t('Try WhatsApp','Probar WhatsApp'));
+ const note=esc(t('WhatsApp availability is not verified.','No se comprueba si tiene WhatsApp.'));
+ return international?'<a class="whatsapp-link" href="https://wa.me/'+esc(international)+'" target="_blank" rel="noopener noreferrer" title="'+note+'">'+label+'</a>':'<span class="whatsapp-link whatsapp-unavailable" title="'+esc(t('International phone number unavailable','Número internacional no disponible'))+'">'+label+'</span>';
+}
+function leadMap(r,data){
+ const query=[r.name,r.address||r.city||data.city,data.country?.name].filter(Boolean).join(', ');
+ if(!r.name||!query)return '';
+ const params=new URLSearchParams({api:'1',query});
+ if(typeof r.maps_place_id==='string'&&r.maps_place_id.length<500&&/^[a-zA-Z0-9_-]+$/.test(r.maps_place_id))params.set('query_place_id',r.maps_place_id);
+ return '<a class="lead-map-link" href="https://www.google.com/maps/search/?'+esc(params.toString())+'" target="_blank" rel="noopener noreferrer" title="'+esc(t('Open in Google Maps','Abrir en Google Maps'))+'"><span class="lead-map-icon" aria-hidden="true"></span> '+esc(t('Map','Mapa'))+'</a>';
 }
 function leadWebsite(url,label){
  try{const u=new URL(url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" class="domain-url" title="'+esc(u.href)+'">'+esc(label||u.hostname)+'</a>'}catch{}
@@ -440,8 +476,14 @@ function leadWebsite(url,label){
 }
 function leadSocials(r){
  const colors={Facebook:'fb',Instagram:'ig',TikTok:'tt',LinkedIn:'li',X:'x',YouTube:'yt',WhatsApp:'wa'};
+ const labels={fb:'f',li:'in',x:'𝕏'};
  return Object.entries(r.socials||{}).filter(([n])=>Object.hasOwn(colors,n)).map(([n,u])=>{
-  try{const link=new URL(u);if(!['https:','http:'].includes(link.protocol)||link.username||link.password)return '';return '<a class="social-chip social-'+colors[n]+'" target="_blank" rel="noopener noreferrer" href="'+esc(link.href)+'">'+esc(n)+' ↗</a>'}catch{return ''}
+  try{
+   const link=new URL(u);
+   if(!['https:','http:'].includes(link.protocol)||link.username||link.password)return '';
+   const color=colors[n];
+   return '<a class="social-chip social-'+color+'" target="_blank" rel="noopener noreferrer" href="'+esc(link.href)+'" title="'+esc(n)+'" aria-label="'+esc(n)+'"><span class="social-icon" aria-hidden="true">'+(labels[color]||'')+'</span></a>';
+  }catch{return ''}
  }).join(' ')||'—';
 }
 function leadEmails(r,i){
@@ -474,10 +516,10 @@ function leadsView(data){
  html+='<div class="focus-heading"><h3>'+t('Local business opportunities','Oportunidades de negocios locales')+'</h3><div class="lead-actions"><select id="lead-filter" aria-label="'+esc(t('Filter businesses','Filtrar negocios'))+'">'+[['all',t('All businesses','Todos los negocios')],['no-site',label],['phone',phoneLabel]].map(([v,l])=>'<option value="'+v+'" '+(v===leadFilter?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>'+(pending.length||busy?'<button id="find-lead-contacts" type="button" class="button small" '+(busy?'disabled':'')+'>'+esc(busy?t('Finding contacts…','Buscando contactos…'):t('Find contacts (up to 10)','Buscar contactos (hasta 10)'))+'</button>':'')+'</div></div>';
  html+='<p class="subtle">'+esc(t('Find contacts checks public business websites for email and social links. WhatsApp availability is not verified.','Buscar contactos revisa las webs públicas de los negocios para encontrar correos y redes. No se comprueba si tienen WhatsApp.'))+'</p>';
  const total=data.available_count??((data.items||[]).length>rows.length?(data.items||[]).length:null);
- const cols=[t('Business','Negocio'),t('Phone','Teléfono'),t('Rating / reviews','Valoración / reseñas'),t('Website','Sitio web'),t('Email','Correo electrónico'),t('Social profiles','Redes sociales')];
+ const cols=[t('Business','Negocio'),t('Phone','Teléfono'),'WhatsApp',t('Website','Sitio web'),t('Email','Correo electrónico'),t('Social profiles','Redes sociales')];
  html+='<p class="subtle">'+t('Results shown','Resultados mostrados')+': '+fmt(shown.length)+'</p><div class="tablewrap"><table class="domain-table lead-table"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+shown.map(r=>{
    const site=r.website?leadWebsite(r.website):'—';
-   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small></td><td>'+leadPhone(r)+'</td><td>'+fmt(r.rating)+' / '+fmt(r.reviews)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+leadEmails(r,rows.indexOf(r))+'</td><td><div class="social-list">'+leadSocials(r)+'</div></td></tr>';
+   return '<tr><td><strong>'+esc(r.name)+'</strong><small class="lead-address">'+esc(r.address||r.city||'')+'</small><small class="lead-address">'+esc(r.category||'')+'</small>'+leadMap(r,data)+'</td><td>'+leadPhone(r,country)+'</td><td>'+leadWhatsApp(r,country)+'</td><td>'+(r.website?(r.profile_only?site+'<span class="pill amber">'+esc(t('External profile only','Solo perfil externo'))+'</span>':site):'<span class="pill amber">'+esc(label)+'</span>')+'</td><td>'+leadEmails(r,rows.indexOf(r))+'</td><td><div class="social-list">'+leadSocials(r)+'</div></td></tr>';
  }).join('')+'</tbody></table>'+(isFreePlan(data)&&leadFilter==='all'&&(rows.length>=10||Number(total)>rows.length)?previewUpsell(rows.length,total,cols.length,'leads'):'')+'</div>';
  if(!shown.length)html+='<p class="empty">'+t('No matching data. Try different filters.','No hay datos coincidentes. Prueba otros filtros.')+'</p>';
  show(html);
