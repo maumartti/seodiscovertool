@@ -27,7 +27,7 @@ domain.report.plan='free';
 domain.report.sections.keywords={total:20,items:Array.from({length:20},(_,i)=>({keyword:'restricted-keyword-'+i,url:'https://example.com/'}))};
 domain.report.sections.competitors={total:10,items:Array.from({length:10},(_,i)=>({domain:'competitor-'+i+'.example'}))};
 vm.runInContext('domainReportView(report)',domain);
-assert.match(domain.rendered,/Unlock with Pro/);assert.match(domain.rendered,/restricted-keyword-4/);assert.doesNotMatch(domain.rendered,/restricted-keyword-5/);
+assert.match(domain.rendered,/View more with Pro/);assert.match(domain.rendered,/restricted-keyword-4/);assert.doesNotMatch(domain.rendered,/restricted-keyword-5/);
 assert.doesNotMatch(domain.exportText,/restricted-keyword-5/);assert.match(domain.rendered,/competitor-2/);assert.doesNotMatch(domain.rendered,/competitor-3/);
 
 const links=context('links');
@@ -37,7 +37,7 @@ assert.match(links.rendered,/data-link-offset="50" >/);assert.match(links.render
 assert.equal(links.exportName,'backlinks-page-1.csv');
 links.report.plan='free';vm.runInContext('linksReportView(report)',links);
 assert.match(links.rendered,/test-4/);assert.doesNotMatch(links.rendered,/test-5/);assert.doesNotMatch(links.exportText,/test-5/);
-assert.match(links.rendered,/70 additional matches/);assert.match(links.rendered,/Unlock with Pro/);assert.doesNotMatch(links.rendered,/data-link-offset=/);
+assert.match(links.rendered,/70 additional matches/);assert.match(links.rendered,/View more with Pro/);assert.doesNotMatch(links.rendered,/data-link-offset=/);
 links.report.plan='pro';
 
 links.report.offset=50;links.report.sections.backlinks.items=links.report.sections.backlinks.items.slice(0,25);
@@ -59,7 +59,19 @@ const leads=context('leads');leads.data={country,countryCode:2840,languageCode:'
 vm.runInContext('leadsView(data)',leads);
 assert.match(leads.rendered,/Dentist/);assert.match(leads.rendered,/domain-overview\/\?domain=example.com/);assert.match(leads.rendered,/Website not listed/);assert.equal(leads.exportText,undefined);
 leads.data.plan='free';leads.data.items=Array.from({length:50},(_,i)=>({name:'lead-'+i}));
-vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/Unlock with Pro/);
+vm.runInContext('leadsView(data)',leads);assert.match(leads.rendered,/lead-9/);assert.doesNotMatch(leads.rendered,/lead-10/);assert.match(leads.rendered,/View more with Pro/);
+assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,2);
+assert.match(leads.rendered,/data-upgrade="pro_preview"/);
+leads.data.available_count=11;vm.runInContext('leadsView(data)',leads);
+assert.equal((leads.rendered.match(/class="locked-preview-row"/g)||[]).length,1);
+leads.data.available_count=10;vm.runInContext('leadsView(data)',leads);
+assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+leads.data.available_count=50;leads.data.plan='pro';vm.runInContext('leadsView(data)',leads);
+assert.match(leads.rendered,/lead-49/);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+leads.data.plan='guest';vm.runInContext('leadsView(data)',leads);
+assert.match(leads.rendered,/View more with Pro/);assert.doesNotMatch(leads.rendered,/lead-10/);
+vm.runInContext("leadFilter='seo';leadsView(data)",leads);assert.doesNotMatch(leads.rendered,/locked-preview-row/);
+
 vm.runInContext("openUpgrade=reason=>{globalThis.modalReason=reason}",links);
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{ok:false,plan:'free',error_code:'daily_limit',error:'Daily query limit reached.'})",links));
 assert.equal(links.modalReason,'daily_limit');
@@ -69,7 +81,7 @@ const ideas=context('ideas');ideas.data={country,cost:.0132,total:1};ideas.items
 vm.runInContext('rows=items;tableMeta(data)',ideas);assert.doesNotMatch(ideas.rendered,/Request cost|\$0\.0132/);assert.match(ideas.rendered,/\$3\.25/);
 links.report.plan='guest';links.report.list_type='backlinks';links.report.offset=0;
 vm.runInContext('linksReportView(report)',links);
-assert.match(links.rendered,/Create free account/);assert.doesNotMatch(links.rendered,/test-5|data-link-offset=/);
+assert.match(links.rendered,/View more with Pro/);assert.match(links.rendered,/data-upgrade="pro_preview"/);assert.doesNotMatch(links.rendered,/test-5|data-link-offset=/);
 links.modalReason=null;
 assert.throws(()=>vm.runInContext("checkResearchResponse({ok:false},{plan:'guest',error_code:'guest_limit',error:'trial used'})",links));
 assert.equal(links.modalReason,'guest_limit');
@@ -81,4 +93,7 @@ vm.runInContext("openUpgrade('guest_limit')",trial);
 assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/2 free trial searches/);
 assert.match(dialog.innerHTML,/Daily searches with a free account/);assert.match(dialog.innerHTML,/register=1/);
 assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
+dialog.open=false;vm.runInContext("openUpgrade('pro_preview')",trial);
+assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
+
 console.log('PASS: report views, guest and free previews, registration prompt and plan-specific notices.');

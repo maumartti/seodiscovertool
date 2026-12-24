@@ -43,12 +43,17 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
         if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');
         fail(502,'DataForSEO returned an error. Check the API dashboard (status '.$map['code'].').','DataForSEO devolvió un error. Revisa el panel (estado '.$map['code'].').');
     }
-    $rows=[];$seen=[];$targets=[];
+    $rows=[];$seen=[];$targets=[];$available=0;
     foreach($map['items'] as $item){
         if(!is_array($item)||($item['type']??null)!=='maps_search'||empty($item['title']))continue;
         if(in_array($item['business_status']??null,['permanently_closed','CLOSED_PERMANENTLY'],true))continue;
         $id=(string)($item['place_id']??$item['cid']??($item['title'].'|'.($item['address']??'')));
         if(isset($seen[$id]))continue;$seen[$id]=true;
+        // Count additional eligible listings already returned by Maps, but only
+        // collect and enrich the rows allowed by the current plan.
+        if($available>=50)break;
+        $available++;
+        if(count($rows)>=$rowLimit)continue;
         $url=is_string($item['url']??null)?$item['url']:null;
         $domain=normalizeDomain($item['domain']??$url);
         if($domain&&preg_match('/(^|\.)(google\.com|google\.com\.mx|maps\.app\.goo\.gl|goo\.gl)$/',$domain)){$domain=null;$url=null;}
@@ -57,7 +62,6 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
         if($profileOnly)$domain=null;
         if($domain)$targets[$domain]=true;
         $rows[]=['name'=>$item['title'],'address'=>$item['address']??null,'city'=>$item['address_info']['city']??null,'phone'=>$item['phone']??null,'website'=>$website,'profile_only'=>(bool)$profileOnly,'domain'=>$domain,'category'=>$item['category']??null,'rating'=>$item['rating']['value']??null,'reviews'=>$item['rating']['votes_count']??null,'map_position'=>$item['rank_group']??null,'rank'=>null,'traffic'=>null,'keywords'=>null];
-        if(count($rows)>=$rowLimit)break;
     }
     $errors=[];$ranks=[];$traffic=[];
     if($targets){
@@ -77,5 +81,5 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
     }unset($row);
     usort($rows,fn($a,$b)=>($b['opportunity']??-1)<=>($a['opportunity']??-1));
     // Do not persist lead contact details or expose raw provider responses.
-    respond(200,['ok'=>true,'items'=>$rows,'errors'=>$errors,'cost'=>$unknown?null:$cost,'city'=>$city,'term'=>$term]);
+    respond(200,['ok'=>true,'items'=>$rows,'available_count'=>$available,'errors'=>$errors,'cost'=>$unknown?null:$cost,'city'=>$city,'term'=>$term]);
 }
