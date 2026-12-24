@@ -7,10 +7,11 @@ if [ "$(id -u)" -ne 0 ]; then echo "Run as root (sudo bash deploy.sh)"; exit 1; 
 for cmd in python3 rsync openssl; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
 PHP_BIN=$(command -v php8.3 || command -v php || true)
 if [ -n "$PHP_BIN" ]; then
-  for f in src/api.php src/budget.php src/domain-report.php src/local-leads.php src/local-contacts.php src/auth.php src/analytics.php src/account.php capture_heiwork_demo.php; do "$PHP_BIN" -l "$f"; done
+  for f in src/api.php src/database.php src/budget.php src/domain-report.php src/local-leads.php src/local-contacts.php src/auth.php src/analytics.php src/account.php capture_heiwork_demo.php migrate_mysql.php; do "$PHP_BIN" -l "$f"; done
   "$PHP_BIN" tests/test_reports.php
   "$PHP_BIN" tests/test_budget.php
   "$PHP_BIN" -r 'if(!extension_loaded("pdo_sqlite")||!extension_loaded("curl")){fwrite(STDERR,"Install PHP SQLite and cURL extensions first.\n");exit(1);}'
+  "$PHP_BIN" tests/test_database.php
   "$PHP_BIN" tests/test_auth.php
   "$PHP_BIN" tests/test_analytics.php
 else
@@ -19,6 +20,11 @@ fi
 WEBROOT=/var/www/seodiscovertool
 CONFIG=/etc/seodiscovertool
 STATE=/var/lib/seodiscovertool
+if [ -f "$STATE/mysql.enabled" ] && [ ! -f "$CONFIG/database.json" ]; then echo "MySQL was migrated but database.json is missing. Deployment stopped."; exit 1; fi
+if [ -f "$CONFIG/database.json" ]; then
+  "$PHP_BIN" -r 'if(!extension_loaded("pdo_mysql")){fwrite(STDERR,"Install the PHP MySQL extension first.\n");exit(1);}'
+  runuser -u www-data -- "$PHP_BIN" -r 'require "src/database.php";try{$config=databaseConfig();if(!$config||!databaseMysql($config)->query("SELECT 1 FROM users LIMIT 1"))exit(1);}catch(Throwable $e){fwrite(STDERR,"MySQL database unavailable; deployment stopped.\n");exit(1);}'
+fi
 if [ ! -s "$CONFIG/dataforseo.credentials" ]; then echo "Missing API credentials at $CONFIG/dataforseo.credentials"; exit 1; fi
 install -d -m 0750 -o root -g www-data "$CONFIG"
 for config in admin.email google.client-id google.client-secret; do
@@ -47,6 +53,9 @@ if [ -f "$GEO_DB" ]; then chown root:www-data "$GEO_DB"; chmod 0640 "$GEO_DB"; f
 SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 build.py
 install -d -m 0750 -o www-data -g www-data "$STATE"
 install -d -m 0700 -o www-data -g www-data "$STATE/sessions"
+touch "$STATE/database-migration.lock"
+chown www-data:www-data "$STATE/database-migration.lock"
+chmod 0660 "$STATE/database-migration.lock"
 for config in admin.email google.client-id google.client-secret; do
   if [ -f "$CONFIG/$config" ]; then chown root:www-data "$CONFIG/$config"; chmod 0640 "$CONFIG/$config"; fi
 done

@@ -15,11 +15,13 @@ const FREE_LINK_ROWS=5;
 const FREE_DOMAIN_KEYWORDS=5;
 const FREE_COMPETITORS=3;
 const FREE_LOCAL_BUSINESSES=10;
-if(!defined('SEO_CONFIG'))define('SEO_CONFIG','/etc/seodiscovertool');
-if(!defined('SEO_STATE'))define('SEO_STATE','/var/lib/seodiscovertool');
+require_once __DIR__.'/database.php';
 function accountDb(): PDO {
     static $db=null;
     if($db instanceof PDO)return $db;
+    databaseAccessGuard();
+    $config=databaseConfig();
+    if($config!==null){$db=databaseMysql($config);return $db;}
     $db=new PDO('sqlite:'.SEO_STATE.'/accounts.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     $db->exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
     $db->exec("CREATE TABLE IF NOT EXISTS users (
@@ -27,7 +29,7 @@ function accountDb(): PDO {
       google_sub TEXT UNIQUE, verified INTEGER NOT NULL DEFAULT 0, approved INTEGER NOT NULL DEFAULT 0,
       plan TEXT NOT NULL DEFAULT 'free', blocked INTEGER NOT NULL DEFAULT 0, marketing INTEGER NOT NULL DEFAULT 0,
       created TEXT NOT NULL, verify_hash TEXT, verify_until INTEGER
-    ); CREATE TABLE IF NOT EXISTS usage (
+    ); CREATE TABLE IF NOT EXISTS `usage` (
       user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, queries INTEGER NOT NULL DEFAULT 0,
       micros INTEGER NOT NULL DEFAULT 0, free_micros INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id,day)
     ); CREATE TABLE IF NOT EXISTS auth_limits (
@@ -66,12 +68,29 @@ function accountUser(): ?array {
     $q=accountDb()->prepare('SELECT * FROM users WHERE id=?');$q->execute([$id]);$user=$q->fetch();
     return $user?autoApproveVerified($user):null;
 }
-// Atomically activate verified, unblocked free accounts while the launch cohort has space.
+// Serialize the Free cohort count and changes on MySQL; SQLite keeps its atomic update.
+function cohortLock(PDO $db): void {
+    if(!databaseIsMysql($db))return;
+    $q=$db->query("SELECT GET_LOCK(CONCAT(DATABASE(),':sdt-free-cohort'),5)");
+    if((int)$q->fetchColumn()!==1)throw new RuntimeException('Account approval busy');
+}
+function cohortUnlock(PDO $db): void {
+    if(databaseIsMysql($db))$db->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(),':sdt-free-cohort'))")->closeCursor();
+}
 function autoApproveVerified(array $user): array {
     if(roleFor($user)!=='pending'||empty($user['verified'])||!empty($user['blocked'])||$user['plan']!=='free')return $user;
-    $q=accountDb()->prepare("UPDATE users SET approved=1 WHERE id=? AND verified=1 AND approved=0 AND blocked=0 AND plan='free' AND (SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0)<CAST(? AS INTEGER)");
-    $q->execute([(int)$user['id'],FREE_COHORT_LIMIT]);
-    $q=accountDb()->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$user['id']]);
+    $db=accountDb();
+    if(databaseIsMysql($db)){
+        cohortLock($db);
+        try{
+            if((int)$db->query("SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0")->fetchColumn()<FREE_COHORT_LIMIT)
+                $db->prepare("UPDATE users SET approved=1 WHERE id=? AND verified=1 AND approved=0 AND blocked=0 AND plan='free'")->execute([(int)$user['id']]);
+        }finally{cohortUnlock($db);}
+    }else{
+        $q=$db->prepare("UPDATE users SET approved=1 WHERE id=? AND verified=1 AND approved=0 AND blocked=0 AND plan='free' AND (SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0)<CAST(? AS INTEGER)");
+        $q->execute([(int)$user['id'],FREE_COHORT_LIMIT]);
+    }
+    $q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$user['id']]);
     return $q->fetch()?:$user;
 }
 function signInUser(int $id): void {
@@ -90,10 +109,18 @@ function safeReturn(mixed $value,string $locale='en'): string {
 function authLimit(string $type,string $key,int $max,int $window=3600): bool {
     $db=accountDb();$now=time();$secret=accountConfig('guest.hash-key');
     $bucket=preg_match('/^[a-f0-9]{64}$/D',$secret)?hash_hmac('sha256',$type.'|'.$key,$secret):hash('sha256',$type.'|'.$key);
-    $db->prepare('DELETE FROM auth_limits WHERE expires<=?')->execute([$now]);
-    $q=$db->prepare('INSERT INTO auth_limits(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<?');
-    $q->execute([$bucket,$now+$window,$max]);
-    return $q->rowCount()===1;
+    if(databaseIsMysql($db)){
+        // Conditional update (not a read-then-write); expired buckets reset atomically.
+        // Bound cleanup work to avoid scanning expired rows on every request.
+        if(random_int(1,64)===1)$db->prepare('DELETE FROM auth_limits WHERE expires<=? LIMIT 200')->execute([$now]);
+        $q=$db->prepare('INSERT INTO auth_limits(bucket,hits,expires) VALUES(?,1,?) ON DUPLICATE KEY UPDATE hits=IF(expires<=?,1,IF(hits<?,hits+1,hits)),expires=IF(expires<=?,VALUES(expires),expires)');
+        $q->execute([$bucket,$now+$window,$now,$max,$now]);
+    }else{
+        $db->prepare('DELETE FROM auth_limits WHERE expires<=?')->execute([$now]);
+        $q=$db->prepare('INSERT INTO auth_limits(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<?');
+        $q->execute([$bucket,$now+$window,$max]);
+    }
+    return $q->rowCount()>0;
 }
 function accountIp(): string {return (string)($_SERVER['REMOTE_ADDR']??'unknown');}
 function accountNetwork(): string {
@@ -141,39 +168,42 @@ function consumeGuestQuery(array $guest,string $day): bool {
     $db=accountDb();$now=time();$db->beginTransaction();
     try{
         $db->prepare('DELETE FROM guest_quota WHERE expires<=?')->execute([$now]);
-        $q=$db->prepare('INSERT INTO guest_quota(bucket,queries,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET queries=queries+1 WHERE queries<?');
+        $q=$db->prepare(databaseIsMysql($db)?'INSERT INTO guest_quota(bucket,queries,expires) VALUES(?,1,?) ON DUPLICATE KEY UPDATE queries=IF(queries<?,queries+1,queries)':'INSERT INTO guest_quota(bucket,queries,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET queries=queries+1 WHERE queries<?');
         foreach(guestBuckets($guest,$day) as $i=>$bucket){
             $q->execute([$bucket,$now+($i===0?GUEST_TRIAL_TTL:172800),GUEST_TRIAL_QUERIES]);
-            if($q->rowCount()!==1){$db->rollBack();return false;}
+            if($q->rowCount()===0){$db->rollBack();return false;}
         }
         $db->commit();return true;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function refundGuestQuery(array $guest,string $day): void {
-    accountDb()->prepare('UPDATE guest_quota SET queries=MAX(0,queries-1) WHERE bucket IN (?,?)')->execute(guestBuckets($guest,$day));
+    $db=accountDb();
+    $db->prepare('UPDATE guest_quota SET queries='.databaseGreatest($db).'(0,queries-1) WHERE bucket IN (?,?)')->execute(guestBuckets($guest,$day));
 }
 function guestSpend(string $day): int {
     $q=accountDb()->prepare('SELECT micros FROM guest_spend WHERE day=?');$q->execute([$day]);
     return (int)$q->fetchColumn();
 }
 function sharedFreeSpend(string $day): int {
-    $q=accountDb()->prepare('SELECT COALESCE(SUM(free_micros),0) FROM usage WHERE day=?');$q->execute([$day]);
+    $q=accountDb()->prepare('SELECT COALESCE(SUM(free_micros),0) FROM `usage` WHERE day=?');$q->execute([$day]);
     return (int)$q->fetchColumn()+guestSpend($day);
 }
 // All reservations (guests and accounts) run inside the existing global provider lock.
 function reserveGuestBudget(float $reserve,string $day): bool {
     $micro=(int)ceil($reserve*1000000);
     if(guestSpend($day)+$micro>GUEST_DAILY_BUDGET_MICROS||sharedFreeSpend($day)+$micro>1000000)return false;
-    accountDb()->prepare('INSERT INTO guest_spend(day,micros) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET micros=micros+excluded.micros')->execute([$day,$micro]);
+    $db=accountDb();
+    $db->prepare(databaseIsMysql($db)?'INSERT INTO guest_spend(day,micros) VALUES(?,?) ON DUPLICATE KEY UPDATE micros=micros+VALUES(micros)':'INSERT INTO guest_spend(day,micros) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET micros=micros+excluded.micros')->execute([$day,$micro]);
     return true;
 }
 function settleGuestBudget(float $reserve,float $actual,string $day): void {
     $delta=(int)ceil($actual*1000000)-(int)ceil($reserve*1000000);
-    accountDb()->prepare('UPDATE guest_spend SET micros=MAX(0,micros+?) WHERE day=?')->execute([$delta,$day]);
+    $db=accountDb();
+    $db->prepare('UPDATE guest_spend SET micros='.databaseGreatest($db).'(0,micros+?) WHERE day=?')->execute([$delta,$day]);
 }
 function usageTotals(int $id): array {
     $db=accountDb();$day=gmdate('Y-m-d');$month=gmdate('Y-m-'). '01';
-    $q=$db->prepare('SELECT COALESCE(SUM(CASE WHEN day=? THEN queries ELSE 0 END),0) AS queries, COALESCE(SUM(CASE WHEN day>=? THEN micros ELSE 0 END),0) AS micros FROM usage WHERE user_id=?');
+    $q=$db->prepare('SELECT COALESCE(SUM(CASE WHEN day=? THEN queries ELSE 0 END),0) AS queries, COALESCE(SUM(CASE WHEN day>=? THEN micros ELSE 0 END),0) AS micros FROM `usage` WHERE user_id=?');
     $q->execute([$day,$month,$id]);$r=$q->fetch();return ['queries'=>(int)$r['queries'],'micros'=>(int)$r['micros']];
 }
 function publicAccount(array $user): array {
@@ -199,8 +229,8 @@ function originAllowed(): bool {
 // serializes paid requests; usage updates themselves are transactional across PHP workers.
 function consumeQuery(array $user): bool {
     $db=accountDb();$role=roleFor($user);$limit=$role==='admin'?PHP_INT_MAX:($role==='pro'?PRO_DAILY_QUERIES:FREE_DAILY_QUERIES);
-    $q=$db->prepare('INSERT INTO usage(user_id,day,queries) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET queries=queries+1 WHERE queries<?');
-    $q->execute([(int)$user['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d'),$limit]);return $q->rowCount()===1;
+    $q=$db->prepare(databaseIsMysql($db)?'INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,1) ON DUPLICATE KEY UPDATE queries=IF(queries<?,queries+1,queries)':'INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET queries=queries+1 WHERE queries<?');
+    $q->execute([(int)$user['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d'),$limit]);return $q->rowCount()>0;
 }
 function reserveUserBudget(array $user,float $reserve): bool {
     $role=roleFor($user);$id=(int)$user['id'];$micro=(int)ceil($reserve*1000000);$db=accountDb();$day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');
@@ -212,7 +242,7 @@ function reserveUserBudget(array $user,float $reserve): bool {
             if(sharedFreeSpend($day)+$micro>1000000)return false;
         }
     }
-    $q=$db->prepare('UPDATE usage SET micros=micros+?,free_micros=free_micros+? WHERE user_id=? AND day=?');
+    $q=$db->prepare('UPDATE `usage` SET micros=micros+?,free_micros=free_micros+? WHERE user_id=? AND day=?');
     $q->execute([$micro,$role==='free'?$micro:0,$id,$day]);
     return $q->rowCount()===1;
 }
@@ -220,7 +250,8 @@ function settleUserBudget(array $user,float $reserve,float $actual): void {
     $delta=(int)ceil($actual*1000000)-(int)ceil($reserve*1000000);
     // Keep the day on which the request started, even if it crosses midnight UTC.
     $day=$GLOBALS['seoRequestDay']??gmdate('Y-m-d');$role=$GLOBALS['seoRequestRole']??roleFor($user);
-    accountDb()->prepare('UPDATE usage SET micros=MAX(0,micros+?),free_micros=MAX(0,free_micros+?) WHERE user_id=? AND day=?')->execute([$delta,$role==='free'?$delta:0,(int)$user['id'],$day]);
+    $db=accountDb();$greatest=databaseGreatest($db);
+    $db->prepare('UPDATE `usage` SET micros='.$greatest.'(0,micros+?),free_micros='.$greatest.'(0,free_micros+?) WHERE user_id=? AND day=?')->execute([$delta,$role==='free'?$delta:0,(int)$user['id'],$day]);
 }
 function keywordIdeaLimit(string $role): int {
     return match($role){'admin','pro'=>PRO_KEYWORD_IDEAS,'free'=>FREE_KEYWORD_IDEAS,default=>GUEST_KEYWORD_IDEAS};
@@ -252,7 +283,7 @@ function consumeCurrentQuery(): void {
 function refundCurrentQuery(): void {
     if(empty($GLOBALS['seoQueryConsumed']))return;
     if(isGuestRequest())refundGuestQuery($GLOBALS['seoGuest'],$GLOBALS['seoRequestDay']);
-    else accountDb()->prepare('UPDATE usage SET queries=MAX(0,queries-1) WHERE user_id=? AND day=?')->execute([(int)$GLOBALS['seoUser']['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d')]);
+    else {$db=accountDb();$db->prepare('UPDATE `usage` SET queries='.databaseGreatest($db).'(0,queries-1) WHERE user_id=? AND day=?')->execute([(int)$GLOBALS['seoUser']['id'],$GLOBALS['seoRequestDay']??gmdate('Y-m-d')]);}
     $GLOBALS['seoQueryConsumed']=false;
 }
 function reserveCurrentUser(float $reserve): void {

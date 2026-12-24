@@ -1,0 +1,100 @@
+-- SEO Discover Tool: MySQL/MariaDB schema, import into the existing seodiscovertool database.
+-- No passwords or real user data are included. Existing tables are not dropped.
+SET NAMES utf8mb4;
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    email VARCHAR(254) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NULL,
+    google_sub VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    verified TINYINT NOT NULL DEFAULT 0,
+    approved TINYINT NOT NULL DEFAULT 0,
+    plan VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'free',
+    blocked TINYINT NOT NULL DEFAULT 0,
+    marketing TINYINT NOT NULL DEFAULT 0,
+    created VARCHAR(35) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    verify_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    verify_until BIGINT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY users_email (email),
+    UNIQUE KEY users_google_sub (google_sub),
+    KEY users_created (created),
+    KEY users_cohort (plan,approved,blocked,verified),
+    KEY users_verify (verify_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `usage` (
+    user_id BIGINT UNSIGNED NOT NULL,
+    day DATE NOT NULL,
+    queries BIGINT NOT NULL DEFAULT 0,
+    micros BIGINT NOT NULL DEFAULT 0,
+    free_micros BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id,day),
+    KEY usage_day (day),
+    CONSTRAINT sdt_usage_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auth_limits (
+    bucket CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    hits BIGINT NOT NULL,
+    expires BIGINT NOT NULL,
+    PRIMARY KEY (bucket),
+    KEY auth_limits_expires (expires)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pro_interest (
+    user_id BIGINT UNSIGNED NOT NULL,
+    requested_at VARCHAR(35) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (user_id),
+    CONSTRAINT sdt_pro_interest_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS guest_quota (
+    bucket VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    queries BIGINT NOT NULL DEFAULT 0,
+    expires BIGINT NOT NULL,
+    PRIMARY KEY (bucket),
+    KEY guest_quota_expires (expires)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS guest_spend (
+    day DATE NOT NULL,
+    micros BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS visitors (
+    visitor CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    ip VARCHAR(45) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    country CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    user_id BIGINT UNSIGNED NULL,
+    first_seen BIGINT NOT NULL,
+    last_seen BIGINT NOT NULL,
+    path VARCHAR(200) NOT NULL,
+    views BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (visitor),
+    KEY visitors_last_seen (last_seen),
+    KEY visitors_user_id (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS visitor_days (
+    day DATE NOT NULL,
+    visitor CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    country CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    views BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (day,visitor),
+    KEY visitor_days_visitor (visitor),
+    KEY visitor_days_country (day,country)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_activity (
+    user_id BIGINT UNSIGNED NOT NULL,
+    last_seen BIGINT NOT NULL,
+    PRIMARY KEY (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    migration_key VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    completed_at VARCHAR(35) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (migration_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

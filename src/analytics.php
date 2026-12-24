@@ -8,6 +8,8 @@ const ANALYTICS_DAILY_RETENTION=90;
 function analyticsDb(): PDO {
     static $db=null;
     if($db instanceof PDO)return $db;
+    databaseAccessGuard();
+    if(databaseConfig()!==null){$db=accountDb();return $db;}
     $db=new PDO('sqlite:'.SEO_STATE.'/analytics.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     $db->exec('PRAGMA busy_timeout=5000');
     $db->exec("CREATE TABLE IF NOT EXISTS visitors (
@@ -103,9 +105,9 @@ function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $pa
     $db->beginTransaction();
     try{
         analyticsPrune($db,$now);
-        $db->prepare('INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(visitor) DO UPDATE SET ip=excluded.ip,country=excluded.country,user_id=excluded.user_id,last_seen=excluded.last_seen,path=excluded.path,views=views+excluded.views')->execute([$visitor,$ip,$country,$userId,$now,$now,$path,$pageview?1:0]);
-        $db->prepare('INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?) ON CONFLICT(day,visitor) DO UPDATE SET country=excluded.country,views=views+excluded.views')->execute([$day,$visitor,$country,$pageview?1:0]);
-        if($userId!==null)$db->prepare('INSERT INTO user_activity(user_id,last_seen) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)')->execute([$userId,$now]);
+        $db->prepare(databaseIsMysql($db)?'INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ip=VALUES(ip),country=VALUES(country),user_id=VALUES(user_id),last_seen=GREATEST(last_seen,VALUES(last_seen)),path=VALUES(path),views=views+VALUES(views)':'INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(visitor) DO UPDATE SET ip=excluded.ip,country=excluded.country,user_id=excluded.user_id,last_seen=excluded.last_seen,path=excluded.path,views=views+excluded.views')->execute([$visitor,$ip,$country,$userId,$now,$now,$path,$pageview?1:0]);
+        $db->prepare(databaseIsMysql($db)?'INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE country=VALUES(country),views=views+VALUES(views)':'INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?) ON CONFLICT(day,visitor) DO UPDATE SET country=excluded.country,views=views+excluded.views')->execute([$day,$visitor,$country,$pageview?1:0]);
+        if($userId!==null)$db->prepare(databaseIsMysql($db)?'INSERT INTO user_activity(user_id,last_seen) VALUES(?,?) ON DUPLICATE KEY UPDATE last_seen=GREATEST(last_seen,VALUES(last_seen))':'INSERT INTO user_activity(user_id,last_seen) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)')->execute([$userId,$now]);
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
@@ -148,7 +150,7 @@ function analyticsUserRows(PDO $db,int $page,string $filter,int $now): array {
     $q=$db->prepare('SELECT u.id,u.email,u.name,u.verified,u.approved,u.plan,u.blocked,u.marketing,u.created,u.google_sub,p.requested_at AS pro_requested,
       COALESCE(v.today,0) AS queries_today,COALESCE(v.month,0) AS queries_month,COALESCE(v.total,0) AS queries_total,COALESCE(v.micros_month,0) AS micros_month
       FROM users u LEFT JOIN pro_interest p ON p.user_id=u.id
-      LEFT JOIN (SELECT user_id,SUM(CASE WHEN day=? THEN queries ELSE 0 END) today,SUM(CASE WHEN day>=? THEN queries ELSE 0 END) month,SUM(queries) total,SUM(CASE WHEN day>=? THEN micros ELSE 0 END) micros_month FROM usage GROUP BY user_id) v ON v.user_id=u.id
+      LEFT JOIN (SELECT user_id,SUM(CASE WHEN day=? THEN queries ELSE 0 END) today,SUM(CASE WHEN day>=? THEN queries ELSE 0 END) month,SUM(queries) total,SUM(CASE WHEN day>=? THEN micros ELSE 0 END) micros_month FROM `usage` GROUP BY user_id) v ON v.user_id=u.id
       WHERE '.$where.' ORDER BY u.created DESC,u.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
     $q->execute([gmdate('Y-m-d',$now),gmdate('Y-m-01',$now),gmdate('Y-m-01',$now)]);
     $rows=$q->fetchAll();
@@ -172,7 +174,7 @@ function analyticsDashboard(PDO $accounts,int $now): array {
     $q->execute([$now-ANALYTICS_ONLINE_SECONDS]);$summary=$q->fetch();
     $summary['registered']=(int)$accounts->query('SELECT COUNT(*) FROM users WHERE id<>'.$owner)->fetchColumn();
     $q=$accounts->prepare("SELECT COUNT(*) FROM users WHERE plan='pro' AND verified=1 AND approved=1 AND blocked=0 AND id<>?");$q->execute([$owner]);$summary['pro']=(int)$q->fetchColumn();
-    $q=$accounts->prepare('SELECT COALESCE(SUM(queries),0) FROM usage WHERE day=? AND user_id<>?');$q->execute([$day,$owner]);$summary['queries_today']=(int)$q->fetchColumn();
+    $q=$accounts->prepare('SELECT COALESCE(SUM(queries),0) FROM `usage` WHERE day=? AND user_id<>?');$q->execute([$day,$owner]);$summary['queries_today']=(int)$q->fetchColumn();
     $q=$db->prepare('SELECT COUNT(*) FROM visitor_days WHERE day=?');$q->execute([$day]);$summary['visitors_today']=(int)$q->fetchColumn();
     $q=$accounts->prepare('SELECT substr(created,1,10) AS day,COUNT(*) AS n FROM users WHERE created>=? AND id<>? GROUP BY substr(created,1,10)');
     $q->execute([gmdate('Y-m-01',strtotime('-12 months',$now)),$owner]);$counts=$q->fetchAll(PDO::FETCH_KEY_PAIR);

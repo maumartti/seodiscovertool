@@ -209,7 +209,7 @@ def build():
  for name,source in FLAG_FILES.items(): shutil.copy2(source,flags_out/name)
  shutil.copy2(ROOT/'src'/'flags'/'LICENSE',flags_out/'LICENSE')
  for f in ['style.css','locale.js','loading.js','app.js','account.js','admin.js','activity.js','charts.js','favicon.svg','google-g.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
- for f in ['api.php','budget.php','domain-report.php','local-leads.php','local-contacts.php','auth.php','analytics.php','account.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
+ for f in ['api.php','database.php','budget.php','domain-report.php','local-leads.php','local-contacts.php','auth.php','analytics.php','account.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
  (OUT/'assets'/'locations.json').write_text(json.dumps(LOCATIONS,ensure_ascii=False),encoding='utf-8')
  paths=[]
  for l in LANGUAGES:

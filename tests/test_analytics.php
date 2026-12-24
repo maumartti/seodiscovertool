@@ -21,10 +21,10 @@ $db=accountDb();$q=$db->prepare('INSERT INTO users(email,name,google_sub,verifie
 $q->execute(['owner@example.com','Owner','owner-id',1,0,'free',gmdate('c',$now)]);
 $q->execute(['free@example.com','Free',null,1,1,'free',gmdate('c',$now)]);
 $q->execute(['pro@example.com','Pro',null,1,1,'pro',gmdate('c',$now-86400)]);
-$db->prepare('INSERT INTO usage(user_id,day,queries) VALUES(?,?,?)')->execute([2,$day,3]);
-$db->prepare('INSERT INTO usage(user_id,day,queries) VALUES(?,?,?)')->execute([2,gmdate('Y-m-d',$now-86400),4]);
-$db->prepare('INSERT INTO usage(user_id,day,queries) VALUES(?,?,?)')->execute([2,'2026-11-01',2]);
-$db->prepare('INSERT INTO usage(user_id,day,queries,micros) VALUES(?,?,?,?)')->execute([1,$day,12,150000]);
+$db->prepare('INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,?)')->execute([2,$day,3]);
+$db->prepare('INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,?)')->execute([2,gmdate('Y-m-d',$now-86400),4]);
+$db->prepare('INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,?)')->execute([2,'2026-11-01',2]);
+$db->prepare('INSERT INTO `usage`(user_id,day,queries,micros) VALUES(?,?,?,?)')->execute([1,$day,12,150000]);
 // The owner previously appeared as a guest, then signed in; identified rows must disappear.
 recordAnalyticsVisit('owner-new','8.8.8.8',null,'/',true,$now-40);
 recordAnalyticsVisit('owner-new','8.8.8.8',1,'/account/',true,$now-20);
@@ -52,7 +52,7 @@ check((int)$ad->query("SELECT COUNT(*) FROM visitors WHERE user_id=1")->fetchCol
 check((int)$ad->query("SELECT COUNT(*) FROM visitor_days WHERE visitor='legacy-owner'")->fetchColumn()===0,'historical owner daily visits removed');
 check((int)$ad->query("SELECT COUNT(*) FROM user_activity WHERE user_id=1")->fetchColumn()===0,'owner activity removed');
 check(analyticsUserRows($db,1,'all',$now)['total']===2,'owner excluded from all users');
-check((int)$db->query('SELECT micros FROM usage WHERE user_id=1')->fetchColumn()===150000,'owner expense preserved');
+check((int)$db->query('SELECT micros FROM `usage` WHERE user_id=1')->fetchColumn()===150000,'owner expense preserved');
 $r=analyticsUserRows($db,1,'free',$now);
 check($r['total']===1&&$r['users'][0]['queries_today']===3&&$r['users'][0]['queries_month']===7&&$r['users'][0]['queries_total']===9&&$r['users'][0]['online'],'free filter and history');
 check(analyticsUserRows($db,1,'pro',$now)['total']===1&&analyticsUserRows($db,1,'pending',$now)['total']===0,'owner excluded from customer filters');

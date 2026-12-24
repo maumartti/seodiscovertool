@@ -126,7 +126,7 @@ try {
     }
     if($action==='request_pro'){
         if(!in_array(roleFor($user),['free','pending'],true))accountFail(400,'invalid');
-        $db->prepare('INSERT OR IGNORE INTO pro_interest(user_id,requested_at) VALUES(?,?)')->execute([(int)$user['id'],gmdate('c')]);accountReply(200,['ok'=>true]);
+        $db->prepare(databaseIsMysql($db)?'INSERT INTO pro_interest(user_id,requested_at) VALUES(?,?) ON DUPLICATE KEY UPDATE requested_at=requested_at':'INSERT OR IGNORE INTO pro_interest(user_id,requested_at) VALUES(?,?)')->execute([(int)$user['id'],gmdate('c')]);accountReply(200,['ok'=>true]);
     }
     if($action==='budget_policy'){
         if(roleFor($user)!=='admin')accountFail(403,'forbidden');
@@ -140,11 +140,12 @@ try {
         if(roleFor($user)!=='admin')accountFail(403,'forbidden');
         $id=$in['id']??null;$operation=$in['operation']??'';
         if(!is_int($id)||$id===(int)$user['id']||!in_array($operation,['approve','free','pro','block','unblock'],true))accountFail(400,'invalid');
+        cohortLock($db);
         $q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([$id]);$target=$q->fetch();if(!$target||roleFor($target)==='admin')accountFail(400,'invalid');
         if(in_array($operation,['approve','free','pro'],true)&&!$target['verified'])accountFail(400,'unverified');
         if(in_array($operation,['approve','free','unblock'],true)&&($operation==='free'||$target['plan']==='free')&&(!$target['approved']||$target['blocked']||$target['plan']==='pro')&&(int)$db->query("SELECT COUNT(*) FROM users WHERE approved=1 AND plan='free' AND blocked=0")->fetchColumn()>=FREE_COHORT_LIMIT)accountFail(429,'cohort_full');
         $sql=match($operation){'approve'=>'approved=1','free'=>"plan='free',approved=1",'pro'=>"plan='pro',approved=1",'block'=>'blocked=1','unblock'=>'blocked=0'};
-        $db->prepare('UPDATE users SET '.$sql.' WHERE id=?')->execute([$id]);accountReply(200,['ok'=>true]);
+        $db->prepare('UPDATE users SET '.$sql.' WHERE id=?')->execute([$id]);cohortUnlock($db);accountReply(200,['ok'=>true]);
     }
     accountFail(400,'invalid');
 } catch(Throwable $e){error_log('SEO account: '.get_class($e));accountFail(503,'setup_incomplete');}
