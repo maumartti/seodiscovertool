@@ -133,18 +133,16 @@
   detail.textContent=!['admin','pro'].includes(user.role)?tr('Your account is awaiting verification or approval.','Tu cuenta está pendiente de verificación o aprobación.'):'';
   link.href=base;link.textContent=tr('My account','Mi cuenta')+' →';
  }
- async function adminPanel(){
+ function adminPanel(){
   const panel=$('admin-panel');if(!panel)return;
   panel.hidden=false;
-  try{
-   const {users}=await call('users');
-   const button=(label,row,op)=>'<button type="button" class="button secondary small" data-user="'+row.id+'" data-operation="'+op+'">'+escape(label)+'</button>';
-   panel.innerHTML='<div class="resulthead"><h2>'+escape(tr('Manage users','Gestionar usuarios'))+'</h2><span class="pill">'+users.length+' '+escape(tr('Accounts','Cuentas'))+'</span></div><p class="subtle">'+escape(tr('Verified users get automatic Free access while launch spots are available. Pro access is assigned manually; billing is not enabled.','Los usuarios verificados reciben acceso Free automáticamente mientras haya lugares disponibles. Pro se asigna manualmente; los cobros no están habilitados.'))+'</p><div class="tablewrap"><table><thead><tr><th>'+escape(tr('Full name','Nombre completo'))+'</th><th>Email</th><th>'+escape(tr('Status','Estado'))+'</th><th>'+escape(tr('Marketing consent','Consentimiento de marketing'))+'</th><th>'+escape(tr('Actions','Acciones'))+'</th></tr></thead><tbody>'+users.map(r=>'<tr><td>'+escape(r.name)+'</td><td>'+escape(r.email)+'</td><td>'+escape(roleText(r.role))+(r.verified?' ✓':'')+(r.pro_requested?'<br><span class="pill amber">'+escape(tr('Pro requested','Solicitó Pro'))+'</span>':'')+'</td><td>'+(r.marketing?'✓':'—')+'</td><td>'+(r.role==='admin'?'—':(r.verified&&!r.approved?button(tr('Approve','Aprobar'),r,'approve'):'')+(r.verified&&r.approved?button(r.plan==='pro'?tr('Set Free','Asignar Free'):tr('Set Pro','Asignar Pro'),r,r.plan==='pro'?'free':'pro'):'')+button(r.blocked?tr('Unblock','Desbloquear'):tr('Block','Bloquear'),r,r.blocked?'unblock':'block'))+'</td></tr>').join('')+'</tbody></table></div>';
-   panel.querySelectorAll('[data-operation]').forEach(b=>b.addEventListener('click',async()=>{seoButtonLoading(b,true);try{await call('manage',{id:Number(b.dataset.user),operation:b.dataset.operation});await adminPanel()}catch(e){status(e.message,true)}finally{seoButtonLoading(b,false)}}));
-  }catch(e){panel.textContent=e.message}
+  globalThis.SEOAdmin?.mount(panel,{call,roleText,tr,escape,status});
  }
  function render(user,google=true,guest=null){
   nav(user,guest);if(!page)return;
+  const admin=user?.role==='admin',panel=$('admin-panel');
+  document.querySelector('.account-workspace')?.classList.toggle('admin-workspace',admin);
+  if(!admin&&panel){panel.hidden=true;panel.textContent='';globalThis.SEOAdmin?.unmount();}
   $('account-guest').hidden=!!user;$('account-signed').hidden=!user;
   if(!user){$('account-pro-intro').hidden=!wantsPro;const g=$('google-signin');g.href='/account.php?'+new URLSearchParams({action:'google',lang,return:loginReturn()});g.hidden=!google;return}
   const pending=user.role==='pending',active=['admin','pro','free'].includes(user.role);
@@ -173,5 +171,5 @@
    catch(err){status(err.message,true,err.code)}finally{seoButtonLoading(btn,false)}
   });
  }
- refresh();
+ globalThis.SEOAccountReady=refresh();
 })();

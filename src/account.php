@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/auth.php';
+require_once __DIR__.'/analytics.php';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function accountReply(int $code,array $data): never {http_response_code($code);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);exit;}
@@ -63,11 +64,13 @@ try {
             accountRedirect(accountPage($locale).'?notice='.($ok?'verified':'verify_failed'));
         }
         $user=accountUser();
-        if($action==='users'){
+        if($action==='users'||$action==='dashboard'){
             if(!$user||roleFor($user)!=='admin')accountFail(403,'forbidden');
-            $rows=$db->query('SELECT u.id,u.email,u.name,u.verified,u.approved,u.plan,u.blocked,u.marketing,u.created,u.google_sub,p.requested_at AS pro_requested FROM users u LEFT JOIN pro_interest p ON p.user_id=u.id ORDER BY u.created DESC LIMIT 500')->fetchAll();
-            foreach($rows as &$row){$row['role']=roleFor($row);unset($row['google_sub']);}unset($row);
-            accountReply(200,['ok'=>true,'users'=>$rows]);
+            session_write_close();
+            if($action==='dashboard')accountReply(200,['ok'=>true]+analyticsDashboard($db,time()));
+            $page=max(1,min(100000,(int)($_GET['page']??1)));
+            $filter=is_string($_GET['filter']??null)?$_GET['filter']:'all';
+            accountReply(200,['ok'=>true]+analyticsUserRows($db,$page,$filter,time()));
         }
         if($action!=='status')accountFail(404,'not_found');
         $guest=$user?null:['remaining'=>guestRemaining(guestIdentity(),gmdate('Y-m-d')),'limit'=>GUEST_TRIAL_QUERIES];
@@ -76,6 +79,11 @@ try {
     if($_SERVER['REQUEST_METHOD']!=='POST'||!originAllowed()||!str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json'))accountFail(403,'forbidden');
     $body=file_get_contents('php://input',false,null,0,8193);$in=is_string($body)&&strlen($body)<=8192?json_decode($body,true):null;
     if(!is_array($in))accountFail(400,'invalid');$action=$in['action']??'';$locale=validLocale($in['lang']??'en');$user=accountUser();
+    if($action==='activity'){
+        session_write_close();
+        try{analyticsRecord($in,$user);}catch(Throwable $e){error_log('SEO analytics: '.get_class($e));}
+        accountReply(200,['ok'=>true]);
+    }
     if($action==='register'){
         if(!authLimit('register',accountIp(),5))accountFail(429,'slow_down');
         $email=validEmail($in['email']??null);$name=$in['name']??null;$pass=$in['password']??null;

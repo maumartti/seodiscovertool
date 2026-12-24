@@ -19,9 +19,9 @@ $db->prepare('INSERT INTO users(email,name,verified,approved,created) VALUES(?,?
 $free=$db->query("SELECT * FROM users WHERE email='free@example.com'")->fetch();
 check(roleFor($free)==='free','approved free account');
 $GLOBALS['seoRequestDay']=gmdate('Y-m-d');$GLOBALS['seoRequestRole']='free';
-for($i=0;$i<7;$i++)check(consumeQuery($free),'free query allowance');
+for($i=0;$i<10;$i++)check(consumeQuery($free),'free query allowance');
 check(!consumeQuery($free),'free daily limit');
-check(publicAccount($free)['daily_limit']===7,'free displayed daily limit');
+check(publicAccount($free)['daily_limit']===10,'free displayed daily limit');
 check(publicAccount($free)['monthly_data_remaining_pct']===100,'initial quota percentage');
 foreach(['free','pro'] as $role){
     $account=publicAccount(array_replace($free,['plan'=>$role]));
@@ -50,17 +50,19 @@ check(roleFor(array_replace($free,['plan'=>'pro']))==='pro','pro assigned');
 // Trial quota is shared across tools, and remains separate from registered daily quota.
 $day=gmdate('Y-m-d');$tomorrow=gmdate('Y-m-d',time()+86400);
 $guest=['browser'=>'guest-a','network'=>'network-a'];
-check(guestRemaining($guest,$day)===2,'guest starts with two trials');
+check(guestRemaining($guest,$day)===3,'guest starts with three trials');
 check(consumeGuestQuery($guest,$day),'guest first consultation');
-check(guestRemaining($guest,$day)===1,'guest second consultation available');
+check(guestRemaining($guest,$day)===2,'guest second and third consultations available');
 check(consumeGuestQuery($guest,$day),'guest second consultation');
-check(!consumeGuestQuery($guest,$day),'guest third consultation blocked');
+check(guestRemaining($guest,$day)===1,'guest third consultation available');
+check(consumeGuestQuery($guest,$day),'guest third consultation');
+check(!consumeGuestQuery($guest,$day),'guest fourth consultation blocked');
 check(!consumeGuestQuery(['browser'=>'new-cookie','network'=>'network-a'],$day),'clearing browser cookie cannot reset network daily quota');
 check(guestRemaining($guest,$tomorrow)===0,'browser trial does not reset each day');
 $other=['browser'=>'guest-b','network'=>'network-b'];
 check(consumeGuestQuery($other,$day),'other network still gets trial');
 refundGuestQuery($other,$day);
-check(guestRemaining($other,$day)===2,'rejected reservation refunds trial');
+check(guestRemaining($other,$day)===3,'rejected reservation refunds trial');
 check(reserveGuestBudget(.20,$day),'guest budget reservation');
 settleGuestBudget(.20,.04,$day);
 check(guestSpend($day)===40000,'guest cost settlement');
@@ -77,7 +79,7 @@ check(roleFor(autoApproveVerified($find->fetch()))==='pending','unverified user 
 for($i=0;$i<FREE_COHORT_LIMIT-1;$i++){
     $email='launch-'.$i.'@example.com';$insert->execute([$email,'Launch',1,gmdate('c')]);$find->execute([$email]);
     $activated=autoApproveVerified($find->fetch());check(roleFor($activated)==='free','verified launch user auto-approved');
-    check(publicAccount($activated)['used_today']===0&&publicAccount($activated)['daily_limit']===7,'new account has seven separate searches');
+    check(publicAccount($activated)['used_today']===0&&publicAccount($activated)['daily_limit']===10,'new account has ten separate searches');
 }
 $insert->execute(['waitlist@example.com','Waitlist',1,gmdate('c')]);$find->execute(['waitlist@example.com']);
 check(roleFor(autoApproveVerified($find->fetch()))==='pending','50-account cohort cap');

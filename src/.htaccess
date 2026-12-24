@@ -20,6 +20,6 @@ DirectoryIndex index.html
     </FilesMatch>
 </IfModule>
 # Internal PHP helpers are included by the authenticated API, never served directly.
-<FilesMatch "^(budget|domain-report|local-leads|local-contacts|auth)\.php$">
+<FilesMatch "^(budget|domain-report|local-leads|local-contacts|auth|analytics)\.php$">
     Require all denied
 </FilesMatch>

@@ -2,11 +2,11 @@
 declare(strict_types=1);
 // Account data is private, outside the document root. No provider secrets in sessions or client JSON.
 const SEO_ORIGIN='https://seodiscovertool.com';
-const GUEST_TRIAL_QUERIES=2;
+const GUEST_TRIAL_QUERIES=3;
 const GUEST_TRIAL_TTL=7776000; // 90 days, not a recurring daily trial.
 const GUEST_DAILY_BUDGET_MICROS=500000;
 const FREE_COHORT_LIMIT=50;
-const FREE_DAILY_QUERIES=7;
+const FREE_DAILY_QUERIES=10;
 const PRO_DAILY_QUERIES=200;
 const GUEST_KEYWORD_IDEAS=10;
 const FREE_KEYWORD_IDEAS=20;
@@ -94,7 +94,7 @@ function authLimit(string $type,string $key,int $max,int $window=3600): bool {
     $q=$db->prepare('SELECT hits FROM auth_limits WHERE bucket=?');$q->execute([$bucket]);return (int)$q->fetchColumn()<=$max;
 }
 function accountIp(): string {return (string)($_SERVER['REMOTE_ADDR']??'unknown');}
-// Guests get two one-time trials per essential cookie, and at most two per network per UTC day.
+// Guests get three one-time trials per essential cookie, and at most three per network per UTC day.
 function guestIdentity(): array {
     $secret=accountConfig('guest.hash-key');
     if(!preg_match('/^[a-f0-9]{64}$/D',$secret))throw new RuntimeException('Guest protection is not configured');
