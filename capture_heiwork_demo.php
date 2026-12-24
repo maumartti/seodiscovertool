@@ -12,9 +12,6 @@ function isFreeRequest(): bool{return false;}
 function reserveCurrentUser(float $reserve): void{}
 function settleCurrentUser(float $reserve,float $actual): void{}
 function consumeCurrentQuery(): void{}
-function saveLedger(string $path,float $amount): bool{
-    $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false&&rename($tmp,$path);
-}
 function fail(int $status,string $en,string $es,?string $code=null): never{
     fwrite(STDERR,"Snapshot not saved: ".$en."\n");exit(1);
 }

@@ -479,7 +479,7 @@ let activeLinksReport=null;
 function linksReportView(report){
  const s=report.sections||{},b=s.summary||{},labels=domainLabels(),key=report.list_type,columns=domainColumns(labels)[key];
  const rows=isFreePlan(report)?(s[key]?.items||[]).slice(0,5):(s[key]?.items||[]),total=s[key]?.total,offset=report.offset||0;
- const next=!!s[key]&&rows.length===linkPageSize&&(total==null||offset+rows.length<total)&&offset<2147483600;
+ const next=!!s[key]&&rows.length===linkPageSize&&(total==null||offset+rows.length<total)&&offset<9950;
  const keys=key==='backlinks'?['url_from','url_to','anchor','domain_from_rank','dofollow','backlink_spam_score','first_seen']:['domain','backlinks','rank','first_seen'];
  const label=key==='backlinks'?labels.backlinks:labels.referring;
  const csv=[columns.map(c=>c[0]),...rows.map(r=>keys.map(k=>r[k]))].map(r=>r.map(csvCell).join(',')).join('\r\n');

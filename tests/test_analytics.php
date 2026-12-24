@@ -39,5 +39,6 @@ check(count($d['visitors'])===3&&$d['countries'][0]['country']==='US'&&(int)$d['
 $r=analyticsUserRows($db,1,'free',$now);
 check($r['total']===1&&$r['users'][0]['queries_today']===3&&$r['users'][0]['queries_month']===7&&$r['users'][0]['queries_total']===9&&$r['users'][0]['online'],'free filter and history');
 check(analyticsUserRows($db,1,'pro',$now)['total']===1&&analyticsUserRows($db,1,'pending',$now)['total']===0,'owner excluded from customer filters');
+check(isset($r['users'][0]['spend_month']),'admin spend column');
 check(!array_key_exists('google_sub',$r['users'][0])&&!array_key_exists('password_hash',$r['users'][0]),'no credential leak');
 echo "PASS: private analytics, countries, real activity window, retention, user queries and registration series\n";

@@ -88,12 +88,32 @@ function safeReturn(mixed $value,string $locale='en'): string {
     return $value;
 }
 function authLimit(string $type,string $key,int $max,int $window=3600): bool {
-    $db=accountDb();$now=time();$bucket=hash('sha256',$type.'|'.$key);
-    $db->prepare('DELETE FROM auth_limits WHERE expires<?')->execute([$now]);
-    $db->prepare('INSERT INTO auth_limits(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1')->execute([$bucket,$now+$window]);
-    $q=$db->prepare('SELECT hits FROM auth_limits WHERE bucket=?');$q->execute([$bucket]);return (int)$q->fetchColumn()<=$max;
+    $db=accountDb();$now=time();$secret=accountConfig('guest.hash-key');
+    $bucket=preg_match('/^[a-f0-9]{64}$/D',$secret)?hash_hmac('sha256',$type.'|'.$key,$secret):hash('sha256',$type.'|'.$key);
+    $db->prepare('DELETE FROM auth_limits WHERE expires<=?')->execute([$now]);
+    $q=$db->prepare('INSERT INTO auth_limits(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<?');
+    $q->execute([$bucket,$now+$window,$max]);
+    return $q->rowCount()===1;
 }
 function accountIp(): string {return (string)($_SERVER['REMOTE_ADDR']??'unknown');}
+function accountNetwork(): string {
+    $ip=@inet_pton(accountIp());
+    if($ip===false)return 'unknown';
+    if(strlen($ip)===16&&substr($ip,0,12)===hex2bin('00000000000000000000ffff'))$ip=substr($ip,12);
+    return (strlen($ip)===16?'v6:':'v4:').bin2hex(strlen($ip)===16?substr($ip,0,8):$ip);
+}
+function researchAttemptAllowed(string $role,?array $user,bool $contact=false): bool {
+    // Per-network and per-account attempt limits apply before any cache/provider lookup.
+    $network=accountNetwork();$actor=$user?'user:'.(int)$user['id']:'guest:'.($GLOBALS['seoGuest']['browser']??$network);
+    $cap=$contact?match($role){'admin','pro'=>65,'free'=>30,default=>20}:match($role){'admin','pro'=>30,'free'=>12,default=>8};
+    $type=$contact?'contact-attempt':'research-attempt';
+    if(!authLimit($type.'-network',$network,$contact?180:80,60))return false;
+    return authLimit($type.'-actor',$actor,$cap,60);
+}
+function registrationAllowed(): bool {
+    // Shared across manual and Google signups, grouped by IPv6 /64.
+    return authLimit('register-hour',accountNetwork(),5,3600)&&authLimit('register-day',accountNetwork(),12,86400);
+}
 // Guests get three one-time trials per essential cookie, and at most three per network per UTC day.
 function guestIdentity(): array {
     $secret=accountConfig('guest.hash-key');

@@ -15,7 +15,7 @@ function respond(int $status, array $data): never {
 function fail(int $status, string $en, string $es, ?string $code=null): never {
     if(($GLOBALS['seoRequestRole']??null)!=='admin'){
         if($en==='Daily private beta budget reached. Try tomorrow.'){
-            $en='New-data requests are temporarily limited. Please try again tomorrow.';$es='Las consultas de datos nuevos están temporalmente limitadas. Intenta mañana.';
+            $en='New-data requests are temporarily limited. Please try again later.';$es='Las consultas de datos nuevos están temporalmente limitadas. Intenta más tarde.';
         }elseif($status>=500){
             error_log('SEO research: '.$en);
             $en='Research is temporarily unavailable. Please try again later.';$es='La consulta no está disponible temporalmente. Intenta más tarde.';
@@ -43,6 +43,10 @@ try {
     session_write_close();
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
+// Bound attempts before paid work, including cache hits and invalid/failed requests.
+try{
+    if(!researchAttemptAllowed($role,$user,$mode==='lead_contacts'))fail(429,'Too many requests. Wait a moment and try again.','Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.','rate_limit');
+}catch(Throwable $e){fail(503,'Research protection unavailable.','Protección de consultas no disponible.');}
 if($mode==='lead_contacts'){require_once __DIR__.'/local-contacts.php';localContactLookup($in);}
 if (!in_array($mode,['ideas','volume','difficulty','domain','leads','links'],true)) fail(400,'Invalid tool.','Herramienta inválida.');
 try{assertDailyQueryAvailable($user);}catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
@@ -111,36 +115,25 @@ $cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enable
 $cacheKey=[$source,$endpoint,$task,$limit,$min];if($offset>0)$cacheKey[]=$offset;
 $cachePath=$dir.'/cache-'.hash('sha256',json_encode($cacheKey)).'.json';
 // Serialize paid calls, including budget reservation, across PHP workers.
-$lock=@fopen($dir.'/budget.lock','c');
-if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
+$lock=budgetLock($dir);
+if(!$lock)fail(429,'Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta en unos segundos.','busy');
+$GLOBALS['seoRequestDay']=gmdate('Y-m-d');
 if($cacheEnabled&&is_file($cachePath)&&time()-filemtime($cachePath)<86400){
     $cached=json_decode((string)file_get_contents($cachePath),true);
     if(is_array($cached)&&($cached['ok']??false)){ if($mode==='ideas')$cached['items']=array_slice($cached['items']??[],0,$limit); consumeCurrentQuery(); $cached['cost']=0; $cached['cached']=true; respond(200,$cached); }
-}
-$day=gmdate('Y-m-d');
-$ledger=$dir.'/budget-'.$day.'.json';
-$spent=0.0;
-if(is_file($ledger)){
-    $existing=json_decode((string)file_get_contents($ledger),true);
-    if(!is_array($existing)||!isset($existing['reserved'])||!is_numeric($existing['reserved'])) fail(503,'Budget log needs repair.','El registro de presupuesto requiere revisión.');
-    $spent=(float)$existing['reserved'];
 }
 $estimate=$source==='google_ads'?0.09:0.012+0.00012*$limit;
 // 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
 // Reserve before each request; settle against the confirmed cost on success.
 $reserve=$source==='google_ads'?max(0.10,$estimate):max(0.05,$estimate);
-if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
-function saveLedger(string $path,float $amount): bool{
-    $tmp=$path.'.tmp';return file_put_contents($tmp,json_encode(['reserved'=>$amount]),LOCK_EX)!==false && rename($tmp,$path);
-}
-reserveCurrentUser($reserve);
-if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
+[$ledger,$spent]=providerBudget($reserve);
+reserveProviderCharge($ledger,$spent,$reserve);
 $ch=curl_init('https://api.dataforseo.com/v3/'.$apiPath.$endpoint.'/live');
 curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>trim($creds),CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
 $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
 $data=is_string($body)?json_decode($body,true):null;
 if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget reservation was retained.','Proveedor no disponible. Se mantuvo una reserva de presupuesto.');
-$cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
+$cost=providerReportedCost($data['cost']??null);
 $accounted=settledBetaCharge($reserve,$cost,($data['status_code']??null)===20000&&($data['tasks'][0]['status_code']??null)===20000);
 settleCurrentUser($reserve,$accounted);
 if(!saveLedger($ledger,$spent+$accounted)) fail(503,'Budget log update failed.','No se pudo actualizar el presupuesto.');

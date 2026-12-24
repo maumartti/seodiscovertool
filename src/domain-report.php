@@ -81,15 +81,16 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
     if(($in['mode']??null)==='links') {
         $list=$in['list_type']??'backlinks';
         $offset=$in['offset']??0;
-        if(!in_array($list,['backlinks','referrers'],true)||!is_int($offset)||$offset<0||$offset%50!==0||$offset>2147483600) fail(400,'Invalid filters.','Filtros inválidos.');
+        if(!in_array($list,['backlinks','referrers'],true)||!is_int($offset)||$offset<0||$offset%50!==0||$offset>9950) fail(400,'Invalid filters.','Filtros inválidos.');
         $job=$jobs[$list];
         $job[1]['limit']=$free?FREE_LINK_ROWS:50;
         $job[1]['offset']=$offset;
         $jobs=$offset===0?['summary'=>$jobs['summary'],$list=>$job]:[$list=>$job];
     }
     // Share the same daily ledger and lock with the keyword tools.
-    $lock=@fopen($dir.'/budget.lock','c');
-    if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
+    $lock=budgetLock($dir);
+    if(!$lock)fail(429,'Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta en unos segundos.','busy');
+    $GLOBALS['seoRequestDay']=gmdate('Y-m-d');
     $cacheEnabled=trim((string)@file_get_contents('/etc/seodiscovertool/cache.enabled'))==='yes';
     $sections=[];$pending=[];$errors=[];$cost=0.0;$unknownCost=false;
     foreach($jobs as $key=>$job){
@@ -99,16 +100,9 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
         else $pending[$key]=[$job[0],$job[1],$path];
     }
     if($pending) {
-        $ledger=$dir.'/budget-'.gmdate('Y-m-d').'.json';$spent=0.0;
-        if(is_file($ledger)){
-            $existing=json_decode((string)file_get_contents($ledger),true);
-            if(!is_array($existing)||!isset($existing['reserved'])||!is_numeric($existing['reserved'])) fail(503,'Budget log needs repair.','El registro de presupuesto requiere revisión.');
-            $spent=(float)$existing['reserved'];
-        }
         $reserve=0.05*count($pending);
-        if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
-        reserveCurrentUser($reserve);
-        if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
+        [$ledger,$spent]=providerBudget($reserve);
+        reserveProviderCharge($ledger,$spent,$reserve);
         // Parallel provider requests keep the complete report responsive.
         $multi=curl_multi_init();$handles=[];
         foreach($pending as $key=>[$endpoint,$task,$path]){
@@ -122,7 +116,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
             $body=curl_multi_getcontent($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);
             curl_multi_remove_handle($multi,$ch);curl_close($ch);
             $data=is_string($body)?json_decode($body,true):null;
-            $known=is_array($data)&&is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
+            $known=providerReportedCost($data['cost']??null);
             if($known===null) $unknownCost=true;else $cost+=$known;
             $code=(int)($data['tasks'][0]['status_code']??$data['status_code']??0);
             $accounted+=settledBetaCharge(0.05,$known,$http===200&&($data['status_code']??null)===20000&&$code===20000);

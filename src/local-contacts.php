@@ -122,7 +122,7 @@ function localContactLookup(array $in): never {
     $url=contactVerifyToken($in['token']??null);
     if(!$url)fail(400,'Contact lookup expired. Run your Maps search again.','La búsqueda de contactos venció. Repite la búsqueda en Maps.');
     $role=$GLOBALS['seoRequestRole']??'guest';$cap=match($role){'admin','pro'=>200,'free'=>70,default=>20};
-    try{$allowed=authLimit('local-contact',contactActor(),$cap)&&authLimit('local-contact-network',accountIp(),250)&&authLimit('local-contact-url',contactActor().'|'.$url,3);}
+    try{$allowed=authLimit('local-contact',contactActor(),$cap)&&authLimit('local-contact-network',accountNetwork(),250)&&authLimit('local-contact-url',contactActor().'|'.$url,3);}
     catch(Throwable $e){fail(503,'Contact lookup unavailable.','Búsqueda de contactos no disponible.');}
     if(!$allowed)fail(429,'Contact lookup limit reached. Try again later.','Límite de contactos alcanzado. Intenta más tarde.');
     $deadline=microtime(true)+12;$first=contactFetch($url,$deadline);

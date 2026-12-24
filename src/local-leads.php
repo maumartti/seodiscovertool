@@ -7,7 +7,7 @@ function localProvider(string $endpoint,array $task,string $creds): array {
     $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     $data=is_string($body)?json_decode($body,true):null;
     $code=(int)($data['tasks'][0]['status_code']??$data['status_code']??0);
-    $cost=is_numeric($data['cost']??null)?max(0.0,(float)$data['cost']):null;
+    $cost=providerReportedCost($data['cost']??null);
     $ok=$http===200&&($data['status_code']??null)===20000&&$code===20000;
     $items=$ok?($data['tasks'][0]['result'][0]['items']??[]):[];
     return ['ok'=>$ok,'code'=>$code,'cost'=>$cost,'items'=>is_array($items)?$items:[]];
@@ -36,18 +36,12 @@ function localLeads(array $in,int $country,string $language,string $creds): neve
     if(!is_string($term)||!is_string($city)||trim($term)===''||trim($city)===''||strlen($term)>160||strlen($city)>160||preg_match('/[\x00-\x1f]/',$term.$city)) fail(400,'Enter a business category and city.','Ingresa un rubro y una ciudad.');
     $term=trim($term);$city=trim($city);$rowLimit=isFreeRequest()?FREE_LOCAL_BUSINESSES:50;
     $dir='/var/lib/seodiscovertool';if(!is_dir($dir)||!is_writable($dir)||!function_exists('curl_init')) fail(503,'Server setup is incomplete.','Falta configurar el servidor.');
-    $lock=@fopen($dir.'/budget.lock','c');if(!$lock||!flock($lock,LOCK_EX)) fail(503,'Unable to reserve request budget.','No se pudo reservar presupuesto.');
-    $ledger=$dir.'/budget-'.gmdate('Y-m-d').'.json';$spent=0.0;
-    if(is_file($ledger)){
-        $existing=json_decode((string)file_get_contents($ledger),true);
-        if(!is_array($existing)||!isset($existing['reserved'])||!is_numeric($existing['reserved'])) fail(503,'Budget log needs repair.','El registro de presupuesto requiere revisión.');
-        $spent=(float)$existing['reserved'];
-    }
+    $lock=budgetLock($dir);
+    if(!$lock)fail(429,'Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta en unos segundos.','busy');
     // One fixed-depth Maps request only; public website lookups are separate and unbilled.
     $reserve=0.01;
-    if($spent+$reserve>dailyBetaBudget()+0.0000001) fail(429,'Daily private beta budget reached. Try tomorrow.','Límite diario de beta alcanzado. Prueba mañana.');
-    reserveCurrentUser($reserve);
-    if(!saveLedger($ledger,$spent+$reserve)) fail(503,'Unable to save budget.','No se pudo guardar el presupuesto.');
+    [$ledger,$spent]=providerBudget($reserve);
+    reserveProviderCharge($ledger,$spent,$reserve);
     $map=localProvider('serp/google/maps/live/advanced',['location_code'=>$country,'language_code'=>$language,'keyword'=>$term.' '.$city,'depth'=>100],$creds);
     $accounted=settledBetaCharge($reserve,$map['cost'],$map['ok']);
     settleCurrentUser($reserve,$accounted);

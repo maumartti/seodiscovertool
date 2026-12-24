@@ -11,6 +11,8 @@
  const registerLink=base+'?'+new URLSearchParams({register:'1',return:location.pathname+location.search});
  const roleText=r=>({admin:tr('Administrator','Administrador'),free:tr('Free','Gratis'),pro:'Pro',pending:tr('Pending approval','Pendiente de aprobación'),blocked:tr('Blocked','Bloqueado')}[r]||'—');
  const messages={
+  budget_busy:tr('Another report is running. Try again in a moment.','Hay otro informe en curso. Intenta nuevamente en unos segundos.'),
+  budget_invalid:tr('Enter valid limits within the server ceiling.','Ingresa límites válidos dentro del máximo del servidor.'),
   google_unavailable:tr('Google sign-in has not been configured yet.','El acceso con Google aún no está configurado.'),
   google_failed:tr('Google sign-in could not be completed. Try again.','No se pudo iniciar sesión con Google. Intenta nuevamente.'),
   account_exists:tr('An account with this email already exists. Sign in with your original method.','Ya existe una cuenta con este correo. Entra con tu método original.'),
@@ -93,6 +95,15 @@
   if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   if(openSEOAuth({register:false}))event.preventDefault();
  });
+ let logoutBusy=false;
+ async function logout(button){
+  if(logoutBusy)return;
+  logoutBusy=true;seoButtonLoading(button,true);
+  try{await call('logout',{});location.href=base}
+  catch(err){if(page)status(err.message,true);else window.alert(err.message)}
+  finally{logoutBusy=false;seoButtonLoading(button,false)}
+ }
+ $('nav-logout')?.addEventListener('click',event=>logout(event.currentTarget));
  function nav(user,guest=null){
   globalThis.SEOAccount=user;globalThis.SEOGuest=guest;
   document.querySelectorAll('.plan-inline').forEach(card=>{
@@ -112,6 +123,7 @@
   });
   const limit=$('limit');if(limit){const cap=['admin','pro'].includes(user?.role)?100:user?.role==='free'?20:10;if(Number(limit.value)>cap)limit.value=String(cap);}
   if($('account-nav')){$('account-nav').href=user?base:accountLink;$('account-nav').textContent=user?tr('My account','Mi cuenta'):tr('Sign in','Iniciar sesión')}
+  const logoutNav=$('nav-logout');if(logoutNav)logoutNav.hidden=!user;
   const notice=$('tool-account');if(!notice)return;
   const heading=notice.querySelector('.conversion-title'),detail=notice.querySelector('.conversion-detail'),link=notice.querySelector('a');
   if(!heading||!detail||!link)return;
@@ -154,7 +166,7 @@
    '<label class="checkline" style="margin-top:18px"><input id="marketing-setting" type="checkbox" '+(user.marketing?'checked':'')+'>'+escape(tr('Send me product news and offers (optional).','Enviarme novedades y ofertas (opcional).'))+'</label>'+
    '<div class="account-actions">'+(active?'<a class="button" href="'+escape(returnPath()===base?(lang==='en'?'/':'/'+lang+'/')+'#tools':returnPath())+'">'+escape(tr('Explore tools','Explorar herramientas'))+'</a>':'')+(!user.verified?'<button class="button secondary small" id="resend-verify">'+escape(tr('Resend verification email','Reenviar correo de verificación'))+'</button>':'')+'<button class="button secondary" id="logout">'+escape(tr('Sign out','Cerrar sesión'))+'</button></div>';
   $('request-pro')?.addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{await call('request_pro',{});render({...user,pro_requested:true});status(tr('Pro interest recorded. We will contact you when checkout is available.','Registramos tu interés en Pro. Te contactaremos cuando el pago esté disponible.'))}catch(err){status(err.message,true)}finally{seoButtonLoading(btn,false)}});
-  $('logout').addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{await call('logout',{});location.href=base}catch(e){status(e.message,true)}finally{seoButtonLoading(btn,false)}});
+  $('logout').addEventListener('click',e=>logout(e.currentTarget));
   $('marketing-setting').addEventListener('change',async e=>{try{await call('marketing',{marketing:e.target.checked});status(tr('Preference saved.','Preferencia guardada.'))}catch(err){e.target.checked=!e.target.checked;status(err.message,true)}});
   $('resend-verify')?.addEventListener('click',async e=>{const btn=e.currentTarget;seoButtonLoading(btn,true);try{const data=await call('resend',{});status(data.mail_sent?tr('Verification email sent.','Correo de verificación enviado.'):tr('Email delivery is unavailable. Contact the site owner.','El envío de correo no está disponible. Contacta al propietario.'),!data.mail_sent)}catch(err){status(err.message,true)}finally{seoButtonLoading(btn,false)}});
   if(user.role==='admin')adminPanel();

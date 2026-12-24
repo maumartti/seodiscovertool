@@ -101,17 +101,18 @@ function analyticsUserRows(PDO $db,int $page,string $filter,int $now): array {
     $total=(int)$db->query('SELECT COUNT(*) FROM users u WHERE '.$where)->fetchColumn();
     $page=max(1,min($page,max(1,(int)ceil($total/50))));
     $q=$db->prepare('SELECT u.id,u.email,u.name,u.verified,u.approved,u.plan,u.blocked,u.marketing,u.created,u.google_sub,p.requested_at AS pro_requested,
-      COALESCE(v.today,0) AS queries_today,COALESCE(v.month,0) AS queries_month,COALESCE(v.total,0) AS queries_total
+      COALESCE(v.today,0) AS queries_today,COALESCE(v.month,0) AS queries_month,COALESCE(v.total,0) AS queries_total,COALESCE(v.micros_month,0) AS micros_month
       FROM users u LEFT JOIN pro_interest p ON p.user_id=u.id
-      LEFT JOIN (SELECT user_id,SUM(CASE WHEN day=? THEN queries ELSE 0 END) today,SUM(CASE WHEN day>=? THEN queries ELSE 0 END) month,SUM(queries) total FROM usage GROUP BY user_id) v ON v.user_id=u.id
+      LEFT JOIN (SELECT user_id,SUM(CASE WHEN day=? THEN queries ELSE 0 END) today,SUM(CASE WHEN day>=? THEN queries ELSE 0 END) month,SUM(queries) total,SUM(CASE WHEN day>=? THEN micros ELSE 0 END) micros_month FROM usage GROUP BY user_id) v ON v.user_id=u.id
       WHERE '.$where.' ORDER BY u.created DESC,u.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
-    $q->execute([gmdate('Y-m-d',$now),gmdate('Y-m-01',$now)]);
+    $q->execute([gmdate('Y-m-d',$now),gmdate('Y-m-01',$now),gmdate('Y-m-01',$now)]);
     $rows=$q->fetchAll();
     $seen=analyticsDb()->query('SELECT user_id,last_seen FROM user_activity')->fetchAll(PDO::FETCH_KEY_PAIR);
     foreach($rows as &$row){
         $row['role']=roleFor($row);unset($row['google_sub']);
         $row['last_seen']=isset($seen[$row['id']])?(int)$seen[$row['id']]:null;
         $row['online']=$row['last_seen']!==null&&$row['last_seen']>=$now-ANALYTICS_ONLINE_SECONDS;
+        $row['spend_month']=(int)$row['micros_month']/1000000;unset($row['micros_month']);
         foreach(['queries_today','queries_month','queries_total'] as $key)$row[$key]=(int)$row[$key];
     }unset($row);
     return ['users'=>$rows,'total'=>$total,'page'=>$page,'pages'=>max(1,(int)ceil($total/50))];

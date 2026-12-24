@@ -83,4 +83,16 @@ for($i=0;$i<FREE_COHORT_LIMIT-1;$i++){
 }
 $insert->execute(['waitlist@example.com','Waitlist',1,gmdate('c')]);$find->execute(['waitlist@example.com']);
 check(roleFor(autoApproveVerified($find->fetch()))==='pending','50-account cohort cap');
+$_SERVER['REMOTE_ADDR']='2001:4860:abcd:1234::1';
+$network=accountNetwork();
+$_SERVER['REMOTE_ADDR']='2001:4860:abcd:1234::2';
+check(accountNetwork()===$network,'IPv6 /64 grouped');
+$_SERVER['HTTP_X_FORWARDED_FOR']='1.2.3.4';
+check(accountNetwork()===$network,'forwarded header ignored');
+check(authLimit('test','key',2,60)&&authLimit('test','key',2,60)&&!authLimit('test','key',2,60),'atomic attempt cap');
+$GLOBALS['seoGuest']=['browser'=>'rate-test','network'=>'net'];
+for($i=0;$i<8;$i++)check(researchAttemptAllowed('guest',null),'guest per-minute requests');
+check(!researchAttemptAllowed('guest',null),'guest rate limiter');
+for($i=0;$i<5;$i++)check(registrationAllowed(),'shared registration allowance');
+check(!registrationAllowed(),'shared signup limit');
 echo "PASS: account roles, guest trials, automatic launch cohort, quotas, reservations and redirects\n";

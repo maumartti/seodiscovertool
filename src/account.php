@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/auth.php';
 require_once __DIR__.'/analytics.php';
+require_once __DIR__.'/budget.php';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function accountReply(int $code,array $data): never {http_response_code($code);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);exit;}
@@ -24,6 +25,7 @@ try {
     authSession();$db=accountDb();$action=$_GET['action']??(isset($_GET['state'])&&(isset($_GET['code'])||isset($_GET['error']))?'callback':'status');$locale=validLocale($_GET['lang']??'en');
     if($_SERVER['REQUEST_METHOD']==='GET'){
         if($action==='google'){
+            if(!authLimit('oauth-start',accountNetwork(),20,600))accountRedirect(accountPage($locale).'?notice=slow_down');
             if(!oauthConfigured())accountRedirect(accountPage($locale).'?notice=google_unavailable');
             $state=bin2hex(random_bytes(32));$verifier=bin2hex(random_bytes(48));
             $_SESSION['oauth']=['state'=>$state,'verifier'=>$verifier,'at'=>time(),'locale'=>$locale,'return'=>safeReturn($_GET['return']??null,$locale)];
@@ -45,7 +47,7 @@ try {
             }else{
                 // Do not merge Google and manually registered accounts based on email alone.
                 $q=$db->prepare('SELECT id FROM users WHERE email=?');$q->execute([$email]);if($q->fetch())accountRedirect(accountPage($locale).'?notice=account_exists');
-                if(!authLimit('google-register',accountIp(),10))accountRedirect($bad);
+                if(!registrationAllowed())accountRedirect(accountPage($locale).'?notice=slow_down');
                 $name=is_string($info['name']??null)?substr($info['name'],0,200):$email;
                 $db->prepare('INSERT INTO users(email,name,google_sub,verified,created) VALUES(?,?,?,1,?)')->execute([$email,$name,$sub,gmdate('c')]);
                 $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();
@@ -67,12 +69,22 @@ try {
         if($action==='users'||$action==='dashboard'){
             if(!$user||roleFor($user)!=='admin')accountFail(403,'forbidden');
             session_write_close();
-            if($action==='dashboard')accountReply(200,['ok'=>true]+analyticsDashboard($db,time()));
+            if($action==='dashboard'){
+                $dashboard=analyticsDashboard($db,time());
+                try{
+                    $day=gmdate('Y-m-d');$budget=budgetStatus($day);
+                    $budget['guest_today']=guestSpend($day)/1000000;
+                    $budget['free_today']=max(0,(sharedFreeSpend($day)-guestSpend($day))/1000000);
+                    $dashboard['budget']=$budget;
+                }catch(Throwable $e){$dashboard['budget']=null;}
+                accountReply(200,['ok'=>true]+$dashboard);
+            }
             $page=max(1,min(100000,(int)($_GET['page']??1)));
             $filter=is_string($_GET['filter']??null)?$_GET['filter']:'all';
             accountReply(200,['ok'=>true]+analyticsUserRows($db,$page,$filter,time()));
         }
         if($action!=='status')accountFail(404,'not_found');
+        if(!authLimit('status-network',accountNetwork(),180,60))accountFail(429,'slow_down');
         $guest=$user?null:['remaining'=>guestRemaining(guestIdentity(),gmdate('Y-m-d')),'limit'=>GUEST_TRIAL_QUERIES];
         accountReply(200,['ok'=>true,'user'=>$user?publicAccount($user):null,'guest'=>$guest,'google'=>oauthConfigured()]);
     }
@@ -81,11 +93,11 @@ try {
     if(!is_array($in))accountFail(400,'invalid');$action=$in['action']??'';$locale=validLocale($in['lang']??'en');$user=accountUser();
     if($action==='activity'){
         session_write_close();
-        try{analyticsRecord($in,$user);}catch(Throwable $e){error_log('SEO analytics: '.get_class($e));}
+        try{if(authLimit('activity-network',accountNetwork(),240,600))analyticsRecord($in,$user);}catch(Throwable $e){error_log('SEO analytics: '.get_class($e));}
         accountReply(200,['ok'=>true]);
     }
     if($action==='register'){
-        if(!authLimit('register',accountIp(),5))accountFail(429,'slow_down');
+        if(!registrationAllowed())accountFail(429,'slow_down');
         $email=validEmail($in['email']??null);$name=$in['name']??null;$pass=$in['password']??null;
         if(!$email||!is_string($name)||trim($name)===''||strlen($name)>200||!is_string($pass)||strlen($pass)<12||strlen($pass)>72||$email===adminEmail())accountFail(400,'invalid_registration');
         $q=$db->prepare('SELECT id FROM users WHERE email=?');$q->execute([$email]);if($q->fetch())accountFail(409,'account_exists');
@@ -95,7 +107,7 @@ try {
     }
     if($action==='login'){
         $email=validEmail($in['email']??null);$pass=$in['password']??null;
-        if(!authLimit('login-ip',accountIp(),30,900)||!authLimit('login-email',$email??'invalid',10,900))accountFail(429,'slow_down');
+        if(!authLimit('login-ip',accountNetwork(),30,900)||!authLimit('login-email',$email??'invalid',10,900))accountFail(429,'slow_down');
         if(!$email||!is_string($pass)||strlen($pass)>72)accountFail(401,'bad_login');
         $q=$db->prepare('SELECT * FROM users WHERE email=?');$q->execute([$email]);$found=$q->fetch();
         $hash=$found['password_hash']??'$2y$10$E2IPZti8uJcNWl/9KeD47eFQ6/aM9VaaWdZvGyo.D3DBj1nCFnLOC';
@@ -115,6 +127,14 @@ try {
     if($action==='request_pro'){
         if(!in_array(roleFor($user),['free','pending'],true))accountFail(400,'invalid');
         $db->prepare('INSERT OR IGNORE INTO pro_interest(user_id,requested_at) VALUES(?,?)')->execute([(int)$user['id'],gmdate('c')]);accountReply(200,['ok'=>true]);
+    }
+    if($action==='budget_policy'){
+        if(roleFor($user)!=='admin')accountFail(403,'forbidden');
+        session_write_close();
+        $lock=budgetLock();if(!$lock)accountFail(409,'budget_busy');
+        if(!budgetNumber($in['daily']??null,serverDailyBudget())||!budgetNumber($in['monthly']??null,round(31*serverDailyBudget(),4))||!is_bool($in['paused']??null))accountFail(400,'budget_invalid');
+        if(!updateBudgetPolicy($in))accountFail(503,'setup_incomplete');
+        accountReply(200,['ok'=>true]);
     }
     if($action==='manage'){
         if(roleFor($user)!=='admin')accountFail(403,'forbidden');
