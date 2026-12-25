@@ -12,7 +12,10 @@
 .lang-options a{display:flex;justify-content:space-between;gap:9px;align-items:center;padding:9px 10px;border-radius:6px;font-size:13px;color:var(--navy)}
 .lang-options a span{font-size:11px;color:var(--muted);font-weight:650}
 .lang-options a:hover,.lang-options a[aria-current=page]{background:var(--light);color:var(--blue)}
-.navright{flex-shrink:0}.navlinks{min-width:0;gap:14px}.navlinks a{line-height:1.25}
+.navright{flex-shrink:0}.navlinks{min-width:0;gap:18px}.navlinks a{line-height:1.25}
+/* Give desktop navigation room to breathe, preserving the compact tablet/mobile menu. */
+@media(min-width:1101px){.navlinks{gap:22px}}
+@media(min-width:1281px){.navlinks{gap:clamp(32px,2.8vw,48px)}}
 @media(max-width:1100px){.navright .button{display:none}.nav{gap:16px}}
 @media(max-width:900px){.navlinks{display:none;position:absolute;left:0;right:0;top:76px;background:white;padding:18px;box-shadow:var(--shadow);border-bottom:1px solid var(--line);flex-direction:column;align-items:start}.navlinks.open{display:flex}.mobilemenu{display:grid;place-items:center;background:white;border:1px solid var(--line);border-radius:8px;width:36px;height:36px;color:var(--navy)}}
 @media(max-width:760px){.navlinks{top:65px}.lang-picker>summary{padding:7px}}
