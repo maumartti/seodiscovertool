@@ -13,6 +13,7 @@ function migrationTables(): array {
         'pro_interest'=>['user_id','requested_at'],
         'guest_quota'=>['bucket','queries','expires'],
         'guest_spend'=>['day','micros'],
+        'tool_usage_daily'=>['day','tool','plan','requests','provider_calls','cache_reports','cache_sections','errors'],
       ],
       'analytics.sqlite'=>[
         'visitors'=>['visitor','ip','country','user_id','first_seen','last_seen','path','views'],

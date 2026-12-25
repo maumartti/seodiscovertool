@@ -706,6 +706,10 @@ if(mode==='domain'){
   languageSelect.value=params.get('language');languageSelect.dispatchEvent(new Event('change'));
  }
 }
+function recordBrowserToolUsage(tool,event){
+ if(event.isTrusted!==true||document.visibilityState==='hidden'||globalThis.navigator?.webdriver===true||!['serp','meta','density','robots','sitemap'].includes(tool))return;
+ fetch('/account.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tool_usage',tool}),keepalive:true,credentials:'same-origin'}).catch(()=>{});
+}
 async function submit(e){
  e.preventDefault();const button=$('submit-tool');if(!button||button.disabled||activeKeywordReport?.busy)return;status('');seoButtonLoading(button,true);
  try{
@@ -773,6 +777,7 @@ async function submit(e){
    const urls=[...new Set(raw.map(absoluteUrl))];if(new Set(urls.map(u=>new URL(u).origin)).size>1)throw Error(t('All sitemap URLs must use the same website origin.','Todas las URLs deben pertenecer al mismo sitio.'));
    code('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+esc(u)+'</loc></url>').join('\n')+'\n</urlset>\n','sitemap.xml');
   }
+  recordBrowserToolUsage(mode,e);
  }catch(err){status(err.message||t('Something went wrong.','Ocurrió un error.'),true,err.cta)}finally{seoButtonLoading(button,false,['ideas','volume','difficulty','domain','leads'].includes(mode)&&(selectedLanguageSource()===''||(['difficulty','domain','leads'].includes(mode)&&selectedLanguageSource()==='google_ads')))}
 }
 $('limit')?.addEventListener('change',()=>{const {cap,reason}=keywordLimitGate(globalThis.SEOAccount?.role,Number(val('limit')));if(reason){$('limit').value=String(cap);status('',false,researchCta(reason,globalThis.SEOAccount?.role||'guest'));openUpgrade(reason)}});

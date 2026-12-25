@@ -40,6 +40,11 @@ function accountDb(): PDO {
       bucket TEXT PRIMARY KEY, queries INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL
     ); CREATE TABLE IF NOT EXISTS guest_spend (
       day TEXT PRIMARY KEY, micros INTEGER NOT NULL DEFAULT 0
+    ); CREATE TABLE IF NOT EXISTS tool_usage_daily (
+      day TEXT NOT NULL, tool TEXT NOT NULL, plan TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
+      provider_calls INTEGER NOT NULL DEFAULT 0, cache_reports INTEGER NOT NULL DEFAULT 0,
+      cache_sections INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(day,tool,plan)
     );");
     return $db;
 }

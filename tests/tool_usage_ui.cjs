@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const markup=fs.readFileSync('src/admin.js','utf8').replace('globalThis.SEOAdmin={mount,unmount};','globalThis.SEOAdmin={mount,unmount,renderToolUsage};');
+const ctx=vm.createContext({document:{documentElement:{lang:'en'}},Intl});
+vm.runInContext(markup,ctx);
+const controls=['today','week','month','all'].map(period=>({dataset:{toolPeriod:period},addEventListener(name,handler){this.handler=handler}}));
+const area={innerHTML:'',querySelectorAll(){return controls}};
+const data={rows:[{tool:'domain',requests:4,guest:1,free:3,pro:0,provider_calls:12,cache_reports:1,cache_sections:4,errors:0},{tool:'meta',requests:2,guest:2,free:0,pro:0,provider_calls:0,cache_reports:0,cache_sections:0,errors:0}],totals:{requests:6,provider_calls:12,cache_reports:1,cache_sections:4}};
+const state={toolPeriod:'week',panel:{querySelector(id){assert.equal(id,'#admin-tool-usage');return area}},helpers:{tr:a=>a,escape:x=>String(x)},dashboard:{tool_usage:{first_day:'2026-12-24',periods:{week:data,today:{rows:[],totals:{}},month:data,all:data}}}};
+ctx.SEOAdmin.renderToolUsage(state);
+assert.match(area.innerHTML,/Tool usage/);
+assert.match(area.innerHTML,/Domain Overview/);
+assert.match(area.innerHTML,/Meta Tag Generator/);
+assert.match(area.innerHTML,/width:100%/);
+assert.match(area.innerHTML,/width:50%/);
+assert.match(area.innerHTML,/DataForSEO calls/);
+assert.match(area.innerHTML,/Reused data requests/);
+controls[0].handler();assert.equal(state.toolPeriod,'today');assert.doesNotMatch(area.innerHTML,/Domain Overview/);
+console.log('PASS: tool ranking, request/cache counters and period switching');

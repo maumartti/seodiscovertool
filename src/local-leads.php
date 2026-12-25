@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
 // Private beta only; called by api.php after authentication.
+require_once __DIR__.'/tool-usage.php';
 function localProvider(string $endpoint,array $task,string $creds): array {
     $ch=curl_init('https://api.dataforseo.com/v3/'.$endpoint);
     curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>$creds,CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>6,CURLOPT_TIMEOUT=>15,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+    toolUsageProvider();
     $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     $data=is_string($body)?json_decode($body,true):null;
     $code=(int)($data['tasks'][0]['status_code']??$data['status_code']??0);

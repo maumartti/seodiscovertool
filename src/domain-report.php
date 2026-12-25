@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // The authenticated API dispatcher is the only caller. This file has no standalone entry point.
 require_once __DIR__.'/search-cache.php';
+require_once __DIR__.'/tool-usage.php';
 function normalizeDomain(mixed $value): ?string {
     if (!is_string($value)||strlen($value)>2048) return null;
     $value=trim($value);
@@ -118,6 +119,7 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
             curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>$creds,CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task]),CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
             curl_multi_add_handle($multi,$ch);$handles[$key]=$ch;
         }
+        toolUsageProvider(count($handles));
         do {$status=curl_multi_exec($multi,$running);if($running&&$status===CURLM_OK){if(curl_multi_select($multi,1.0)===-1) usleep(10000);}} while($running&&$status===CURLM_OK);
         $accounted=0.0;
         foreach($handles as $key=>$ch) {
@@ -142,5 +144,6 @@ function domainReport(array $in,?int $country,?string $language,string $creds,bo
     }
     if(!$pending)consumeCurrentQuery();
     if(!$sections) fail(502,'DataForSEO returned an error. Check the API dashboard (status '.(int)(reset($errors)?:0).').','DataForSEO devolvió un error. Revisa el panel (estado '.(int)(reset($errors)?:0).').');
+    toolUsageCache(count($cacheDates));
     respond(200,['ok'=>true,'domain'=>$domain,'sections'=>$sections,'errors'=>$errors,'cost'=>$unknownCost?null:$cost,'cached'=>!$pending,'cached_at'=>$cacheDates?min($cacheDates):null,'list_type'=>$list??null,'offset'=>$offset??null,'limit'=>isset($list)?($free?FREE_LINK_ROWS:50):null]);
 }

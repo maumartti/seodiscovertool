@@ -11,7 +11,7 @@ PHP_BIN=$(command -v php8.3 || command -v php || true)
 MYSQL_BIN=$(command -v mariadb || command -v mysql || true)
 [[ -n "$PHP_BIN" && -n "$MYSQL_BIN" ]] || { echo "Falta PHP CLI o el cliente MySQL/MariaDB."; exit 1; }
 "$PHP_BIN" -r 'if(!extension_loaded("pdo_mysql")||!extension_loaded("pdo_sqlite")||!function_exists("gzencode")){fwrite(STDERR,"Instala las extensiones PDO MySQL, SQLite y zlib para PHP.\n");exit(1);}'
-for f in database.php search-cache.php auth.php analytics.php account.php api.php; do
+for f in database.php search-cache.php tool-usage.php auth.php analytics.php account.php api.php; do
   cmp -s "src/$f" "$WEBROOT/$f" || { echo "Primero ejecuta bash deploy.sh para publicar esta versión, luego vuelve a ejecutar setup_mysql.sh."; exit 1; }
 done
 install -d -m 0750 -o root -g www-data "$CONFIG"
@@ -37,10 +37,10 @@ enable_cache() {
 }
 if [[ -e "$CONFIG/database.json" ]]; then
   echo "MySQL ya está activo. Actualizando las tablas sin modificar cuentas ni registros."
-  "$MYSQL_BIN" --protocol=TCP --host=127.0.0.1 --port=3306 --user=root --password seodiscovertool < database/cache.sql
+  "$MYSQL_BIN" --protocol=TCP --host=127.0.0.1 --port=3306 --user=root --password seodiscovertool < database/mysql.sql
   verify_mysql
   enable_cache
-  echo "Listo: caché SEO MySQL activado, sin borrar datos ni volver a migrar cuentas."
+  echo "Listo: caché SEO y estadísticas de herramientas MySQL activados, sin borrar datos ni volver a migrar cuentas."
   exit 0
 fi
 PENDING="$CONFIG/database.pending.json"

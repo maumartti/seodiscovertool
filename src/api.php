@@ -3,11 +3,13 @@ declare(strict_types=1);
 require_once __DIR__.'/budget.php';
 require_once __DIR__.'/auth.php';
 require_once __DIR__.'/search-cache.php';
+require_once __DIR__.'/tool-usage.php';
 // Only this endpoint makes paid requests. Configuration and logs are outside the webroot.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function respond(int $status, array $data): never {
+    toolUsageFinish($status,$data);
     http_response_code($status);
     if(isset($GLOBALS['seoRequestRole']))$data['plan']=$GLOBALS['seoRequestRole'];
     echo json_encode(publicResearchData($data,$GLOBALS['seoRequestRole']??null), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -44,6 +46,7 @@ try {
     session_write_close();
 } catch(Throwable $e){fail(503,'Server setup is incomplete.','Falta configurar el servidor.');}
 $mode = $in['mode'] ?? '';
+toolUsageBegin($mode,$role);
 // Bound attempts before paid work, including cache hits and invalid/failed requests.
 try{
     if(!researchAttemptAllowed($role,$user,$mode==='lead_contacts'))fail(429,'Too many requests. Wait a moment and try again.','Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.','rate_limit');
@@ -132,7 +135,7 @@ if(!$entry&&$mode==='ideas'){
 if($entry){
     $cached=$entry['data'];
     if($mode==='ideas')$cached['items']=array_slice($cached['items'],0,$limit);
-    consumeCurrentQuery();$cached['cost']=0;$cached['cached']=true;$cached['cached_at']=$entry['stored_at'];respond(200,$cached);
+    consumeCurrentQuery();toolUsageCache();$cached['cost']=0;$cached['cached']=true;$cached['cached_at']=$entry['stored_at'];respond(200,$cached);
 }
 $estimate=$source==='google_ads'?0.09:0.012+0.00012*$limit;
 // 5-cent reserve per call covers expected base pricing, not a provider-side hard cap.
@@ -142,6 +145,7 @@ $reserve=$source==='google_ads'?max(0.10,$estimate):max(0.05,$estimate);
 reserveProviderCharge($ledger,$spent,$reserve);
 $ch=curl_init('https://api.dataforseo.com/v3/'.$apiPath.$endpoint.'/live');
 curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_USERPWD=>trim($creds),CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode([$task],JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+toolUsageProvider();
 $body=curl_exec($ch);$http=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
 $data=is_string($body)?json_decode($body,true):null;
 if(!is_array($data)||$http!==200) fail(502,'Data provider unavailable. A budget reservation was retained.','Proveedor no disponible. Se mantuvo una reserva de presupuesto.');
