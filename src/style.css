@@ -630,3 +630,14 @@ body{padding-bottom:var(--privacy-banner-height,0px)}
 .contact-status[data-state=error]{color:#9d3040;background:#fff0f1;border:1px solid #f2cbd1;padding:12px;border-radius:8px}
 .footer-email{overflow-wrap:anywhere}
 @media(max-width:850px){.contact-layout{grid-template-columns:1fr}.contact-form-card{padding:22px}.contact-channels .contact-card{padding:20px}}
+
+/* Embedded Paddle checkout: comfortable reading and a separate, clear summary. */
+.checkout-workspace{max-width:1090px;margin:40px auto 72px;padding:0 24px}
+.checkout-workspace h1{margin:16px 0 28px}
+.checkout-back{color:#235de4;font-weight:650;text-decoration:none}
+.checkout-layout{display:grid;grid-template-columns:minmax(260px,0.8fr) minmax(350px,1.2fr);gap:24px;align-items:start}
+.checkout-summary{background:linear-gradient(145deg,#fff,#edf3ff);border-top:4px solid #235de4}
+.checkout-summary h2{margin:14px 0}.checkout-price{font-size:clamp(27px,3vw,42px);font-weight:800;color:#12284d;letter-spacing:-.04em}
+.checkout-summary p{margin:16px 0;line-height:1.55}.checkout-summary .button{width:100%;margin-top:12px}
+.checkout-payment{min-height:170px}.checkout-payment h2{margin-top:0}.paddle-payment-frame{width:100%;min-width:0}
+@media(max-width:760px){.checkout-layout{grid-template-columns:1fr}.checkout-workspace{padding:0 12px;margin-top:24px}.checkout-payment{padding:10px}.checkout-payment h2,.checkout-payment>p{padding:0 10px}}

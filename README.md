@@ -37,7 +37,7 @@ Install php8.3-sqlite3 (and php8.3-curl if needed). In Google Cloud Console, cre
 
 The deployment stops before overwriting the website if any of these is missing. Google sign-in uses a server-side authorization-code exchange with state and PKCE. Admin access is assigned only to the configured verified Google identity, never to self-registered email/password users. Manual registrations verify their email via PHP mail (configure and test outgoing mail on the server). Google-authenticated and email-verified users are activated automatically while there are fewer than 50 approved unblocked Free accounts. The administrator can manage blocked and waitlisted users and manually assign Pro. Live payments are not implemented. Do not expose or commit provider credentials, OAuth secrets or the account database.
 
-Accounts and usage totals use MySQL/MariaDB after the one-time migration described below. Before migration, the legacy SQLite database remains at `/var/lib/seodiscovertool/accounts.sqlite`. Neither credentials nor the legacy database belong in the webroot. Back up both MySQL and the private state directory safely. Users can opt into marketing emails; no mailing automation is enabled. Free/Pro limits: 10/200 tool queries (including cache hits and billed provider attempts) per UTC day and $0.50/$10 provider allowance per calendar month UTC, including conservative reservations. Cache hits count toward query limits but not budget. Free users and guests share a $1 daily live-data cap. Guest trials have a separate $0.50 daily reservation cap inside that shared cap and the existing global daily cap. Guests get three queries per 90-day first-party cookie, and a three-query daily network limit to reduce cookie-reset abuse. No raw network addresses are kept in guest quota rows; an independent server-generated guest.hash-key produces HMAC identifiers. Verified registered users get ten daily searches separately from guest use. Customer accounts display query counts and the percentage of remaining monthly new-data allowance, not internal provider spend or dollar caps. Only admin API responses retain provider cost; the owner account shows its internal monthly spend. Marketing pages disclose the monthly allowance without revealing provider costs. The owner is exempt from per-account usage limits but remains subject to the existing global budget. Pro assignment is manual for testing only. Free live reports are server-limited to 20 keyword ideas, 5 ranked keywords, 3 competitors, 5 backlinks/referring domains per list and 10 local businesses. Exact volume and difficulty checks still support up to 10 keywords per request. The upgrade dialog and plan page offer a Pro interest request ($14 proposed monthly price); no charges are collected. The administrator can see the interest flag in My Account.
+Accounts and usage totals use MySQL/MariaDB after the one-time migration described below. Before migration, the legacy SQLite database remains at `/var/lib/seodiscovertool/accounts.sqlite`. Neither credentials nor the legacy database belong in the webroot. Back up both MySQL and the private state directory safely. Users can opt into marketing emails; no mailing automation is enabled. Free/Pro limits: 10/200 tool queries (including cache hits and billed provider attempts) per UTC day and $0.50/$10 provider allowance per calendar month UTC, including conservative reservations. Cache hits count toward query limits but not budget. Free users and guests share a $1 daily live-data cap. Guest trials have a separate $0.50 daily reservation cap inside that shared cap and the existing global daily cap. Guests get three queries per 90-day first-party cookie, and a three-query daily network limit to reduce cookie-reset abuse. No raw network addresses are kept in guest quota rows; an independent server-generated guest.hash-key produces HMAC identifiers. Verified registered users get ten daily searches separately from guest use. Customer accounts display query counts and the percentage of remaining monthly new-data allowance, not internal provider spend or dollar caps. Only admin API responses retain provider cost; the owner account shows its internal monthly spend. Marketing pages disclose the monthly allowance without revealing provider costs. The owner is exempt from per-account usage limits but remains subject to the existing global budget. Pro assignment is manual for testing only. Free live reports are server-limited to 20 keyword ideas, 5 ranked keywords, 3 competitors, 5 backlinks/referring domains per list and 10 local businesses. Exact volume and difficulty checks still support up to 10 keywords per request. The upgrade dialog and plan page offer a Pro interest request (US$17.99 proposed monthly price); no charges are collected. The administrator can see the interest flag in My Account.
 
 The app serializes paid reports and reserves at least $0.05 per call, with a default $0.50 global daily budget (UTC). The total daily budget (0–50 USD) is configured in `/etc/seodiscovertool/beta.daily-budget` (root:www-data, 0640). Confirmed successful responses release unused reservations; errors or uncertain responses retain them. This is a conservative application-side limiter, not a provider billing guarantee. MySQL setup activates the private shared SEO report cache via `/etc/seodiscovertool/cache.enabled`. Cache hits do not incur new DataForSEO calls. DataForSEO’s published FAQ permits retaining client copies and using processed results inside analytics reports; review upstream restrictions for your own use. Maps listings and per-website contact lookups are not archived.
 
@@ -139,3 +139,48 @@ saved language choice; otherwise the browser’s Accept-Language preferences
 choose a supported language, with English as fallback. Messages are best-effort;
 verification can be requested again. The test sends a welcome email without
 creating a user or using SEO credits.
+
+### Paddle Billing — sandbox first
+
+The public plan price is USD 17.99 per month, inclusive of applicable tax. The
+sandbox integration does not enable real Pro access or collect real money. It
+is available only to the verified test email chosen during setup. All real
+card entry takes place in the Paddle.js iframe.
+
+1. In Paddle, switch to **Sandbox**. Create an active product **SEO Discover
+   Pro** (SaaS) and a recurring price: USD 17.99, every month, tax inclusive
+   (internal), no free trial, no country-specific price overrides. Disable
+   automatic currency localization for this fixed-USD plan, if configured.
+2. Set the default payment link to https://seodiscovertool.com/checkout/.
+3. In Developer Tools > Authentication create a sandbox API key (read prices,
+   transactions, subscriptions and adjustments, write transactions and create
+   customer portal sessions) and a sandbox client-side token.
+4. Create a notification destination for
+   https://seodiscovertool.com/paddle-webhook.php. Select transaction.completed,
+   transaction.canceled, subscription.created, subscription.updated,
+   subscription.canceled, subscription.past_due, subscription.paused,
+   subscription.resumed, adjustment.created, adjustment.updated.
+   Copy the notification destination's endpoint secret.
+5. Run on the server:
+   ```sh
+   cd /opt/seodiscovertool
+   git pull origin main
+   bash deploy.sh
+   bash setup_mysql.sh
+   python3 setup_paddle.py
+   ```
+   The interactive setup stores credentials under /etc/seodiscovertool, not in
+   Git or the public webroot. Enter only sandbox credentials. Sign in using
+   the chosen verified account and open /checkout/. Use Paddle's documented
+   test cards, never a real card in sandbox.
+6. Verify successful and declined test payments, confirmation, duplicate
+   webhook deliveries, cancellation and refund events. The customer portal
+   should open from the checkout screen after confirmed payment. An uncertain
+   transaction creation intentionally blocks another attempt until reviewed.
+   Do not reset such a reservation until Paddle confirms the external
+   transaction was not created or has been canceled.
+
+Live payment is not enabled by this setup; Paddle seller and domain
+verification, production price and credentials, legal purchase/refund
+conditions, and end-to-end tests must be completed before a live activation.
+Never copy sandbox identifiers or notification secrets into a live setup.

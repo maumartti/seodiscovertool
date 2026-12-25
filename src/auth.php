@@ -16,6 +16,7 @@ const FREE_DOMAIN_KEYWORDS=5;
 const FREE_COMPETITORS=3;
 const FREE_LOCAL_BUSINESSES=10;
 require_once __DIR__.'/database.php';
+require_once __DIR__.'/paddle-core.php';
 function accountDb(): PDO {
     static $db=null;
     if($db instanceof PDO)return $db;
@@ -65,6 +66,9 @@ function roleFor(array $user): string {
     // Only Google's verified identity can activate the configured owner account; no self-assignable role.
     if(!empty($user['verified'])&&!empty($user['google_sub'])&&adminEmail()!==''&&strtolower($user['email'])===adminEmail())return 'admin';
     if(empty($user['verified'])||empty($user['approved']))return 'pending';
+    if($user['plan']==='pro'&&is_file(SEO_CONFIG.'/paddle-live.enabled')){
+        if(paddleEntitled(accountDb(),(int)$user['id'],time())===false)return 'free';
+    }
     return $user['plan']==='pro'?'pro':'free';
 }
 function accountUser(): ?array {

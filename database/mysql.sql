@@ -126,3 +126,35 @@ CREATE TABLE IF NOT EXISTS tool_usage_daily (
     errors BIGINT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (day,tool,plan)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Paddle Billing: records separated by environment; no card data.
+CREATE TABLE IF NOT EXISTS paddle_orders (
+    reference CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    environment VARCHAR(8) NOT NULL,
+    price_id VARCHAR(32) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    transaction_id VARCHAR(32) NULL,
+    subscription_id VARCHAR(32) NULL,
+    customer_id VARCHAR(32) NULL,
+    subscription_status VARCHAR(16) NULL,
+    paid_until BIGINT NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    UNIQUE KEY paddle_order_transaction (environment,transaction_id),
+    UNIQUE KEY paddle_order_subscription (environment,subscription_id),
+    KEY paddle_user (user_id,environment,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS paddle_receipts (
+    transaction_id VARCHAR(32) NOT NULL,
+    environment VARCHAR(8) NOT NULL,
+    order_reference CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    paid_until BIGINT NOT NULL,
+    PRIMARY KEY (environment,transaction_id),
+    KEY paddle_receipt_order (order_reference)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS paddle_revocations (
+    environment VARCHAR(8) NOT NULL,
+    transaction_id VARCHAR(32) NOT NULL,
+    PRIMARY KEY (environment,transaction_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

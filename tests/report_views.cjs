@@ -153,9 +153,9 @@ trial.document.createElement=()=>dialog;trial.document.body={append(){}};
 vm.runInContext("openUpgrade('guest_limit')",trial);
 assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/Ready to discover more/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.doesNotMatch(dialog.innerHTML,/◈/);
 assert.match(dialog.innerHTML,/More searches with your free account/);assert.match(dialog.innerHTML,/register=1/);
-assert.doesNotMatch(dialog.innerHTML,/\$14|Request Pro access/);
+assert.doesNotMatch(dialog.innerHTML,/\$17\.99|Request Pro access/);
 dialog.open=false;vm.runInContext("openUpgrade('pro_preview')",trial);
-assert.match(dialog.innerHTML,/\$14/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
+assert.match(dialog.innerHTML,/\$17\.99/);assert.match(dialog.innerHTML,/upgrade-modal-mark[^>]*><svg/);assert.match(dialog.innerHTML,/Request Pro access/);assert.match(dialog.innerHTML,/upgrade=1&amp;register=1/);
 
 // Dropdown gating mirrors the server: 10 for guests, 20 for Free, 50/100 for Pro.
 for(const [role,requested,expectedCap,reason] of [
@@ -168,7 +168,7 @@ for(const [role,requested,expectedCap,reason] of [
  assert.equal(gate.cap,expectedCap);assert.equal(gate.reason,reason);
 }
 dialog.open=false;vm.runInContext("openUpgrade('guest_preview')",trial);
-assert.match(dialog.innerHTML,/Keep researching for free/);assert.doesNotMatch(dialog.innerHTML,/\$14/);
+assert.match(dialog.innerHTML,/Keep researching for free/);assert.doesNotMatch(dialog.innerHTML,/\$17\.99/);
 // A persistent CTA must survive dismissing the modal and lead directly to the correct form.
 const notice={className:'',innerHTML:'',textContent:''};
 trial.document.getElementById=id=>id==='status'?notice:null;

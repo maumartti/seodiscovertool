@@ -10,7 +10,7 @@ require $source.'/tool-usage.php';
 try{
     $db=accountDb();
     if(!databaseIsMysql($db)||$db!==analyticsDb()||$db->query('SELECT DATABASE()')->fetchColumn()!=='seodiscovertool')throw new RuntimeException('Wrong database');
-    foreach(['users','usage','auth_limits','pro_interest','guest_quota','guest_spend','visitors','visitor_days','user_activity','schema_migrations','search_cache','tool_usage_daily'] as $table)$db->query('SELECT 1 FROM `'.$table.'` LIMIT 1')->closeCursor();
+    foreach(['users','usage','auth_limits','pro_interest','guest_quota','guest_spend','visitors','visitor_days','user_activity','schema_migrations','search_cache','tool_usage_daily','paddle_orders','paddle_receipts','paddle_revocations'] as $table)$db->query('SELECT 1 FROM `'.$table.'` LIMIT 1')->closeCursor();
     analyticsUserRows($db,1,'all',time());
     $owner=analyticsOwnerId($db);
     if($owner>0){$q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([$owner]);publicAccount($q->fetch());}

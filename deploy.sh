@@ -7,7 +7,7 @@ if [ "$(id -u)" -ne 0 ]; then echo "Run as root (sudo bash deploy.sh)"; exit 1; 
 for cmd in python3 rsync openssl; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
 PHP_BIN=$(command -v php8.3 || command -v php || true)
 if [ -n "$PHP_BIN" ]; then
-  for f in src/api.php src/database.php src/search-cache.php src/tool-usage.php src/budget.php src/domain-report.php src/local-leads.php src/local-contacts.php src/auth.php src/analytics.php src/privacy.php src/privacy-preferences.php src/account.php src/mailer.php src/contact.php test_mail.php tests/test_mailer.php capture_heiwork_demo.php migrate_mysql.php; do "$PHP_BIN" -l "$f"; done
+  for f in src/api.php src/database.php src/search-cache.php src/tool-usage.php src/budget.php src/domain-report.php src/local-leads.php src/local-contacts.php src/auth.php src/analytics.php src/privacy.php src/privacy-preferences.php src/account.php src/mailer.php src/contact.php src/paddle-core.php src/paddle.php src/paddle-webhook.php tests/test_paddle.php test_mail.php tests/test_mailer.php capture_heiwork_demo.php migrate_mysql.php; do "$PHP_BIN" -l "$f"; done
   "$PHP_BIN" tests/test_reports.php
   "$PHP_BIN" tests/test_budget.php
   "$PHP_BIN" -r 'if(!extension_loaded("pdo_sqlite")||!extension_loaded("curl")){fwrite(STDERR,"Install PHP SQLite and cURL extensions first.\n");exit(1);}'
@@ -18,6 +18,7 @@ if [ -n "$PHP_BIN" ]; then
   "$PHP_BIN" tests/test_analytics.php
   "$PHP_BIN" tests/test_privacy.php
   "$PHP_BIN" tests/test_mailer.php
+  "$PHP_BIN" tests/test_paddle.php
 else
   echo "PHP CLI unavailable: cannot verify backend syntax"; exit 1
 fi
@@ -61,6 +62,7 @@ if [ -f "$GEO_DB" ]; then chown root:www-data "$GEO_DB"; chmod 0640 "$GEO_DB"; f
 SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 build.py
 SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 tests/test_legal.py
 SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 tests/test_cookie_banner.py
+python3 tests/test_checkout.py
 install -d -m 0750 -o www-data -g www-data "$STATE"
 install -d -m 0700 -o www-data -g www-data "$STATE/sessions"
 touch "$STATE/database-migration.lock"

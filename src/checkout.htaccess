@@ -1,0 +1,4 @@
+# Paddle.js is only allowed on checkout pages, not on SEO tools or account pages.
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.paddle.com https://*.paddle.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.paddle.com https://*.paddlecdn.com; connect-src 'self' https://*.paddle.com https://*.paddlecdn.com; frame-src https://*.paddle.com https://*.paddle.net; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://*.paddle.com"
+</IfModule>
