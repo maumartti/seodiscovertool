@@ -589,10 +589,12 @@ body{padding-bottom:var(--privacy-banner-height,0px)}
 .privacy-details[open]{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
 .privacy-category{margin:8px 0 2px;padding-top:7px;border-top:1px solid var(--line)}
 .privacy-category p{color:var(--muted);margin:3px 0;line-height:1.5}
-.privacy-buttons{display:flex;align-items:center;gap:10px}
+.privacy-buttons{display:flex;align-items:stretch;gap:10px}
 .privacy-buttons .button.secondary{flex:1;white-space:normal;text-align:center;justify-content:center;min-height:42px;min-width:145px;padding:9px 15px;border-color:#9aafd2;color:var(--navy);font-size:13px;line-height:1.35;box-shadow:none}
 .privacy-buttons .button.secondary:hover{border-color:var(--blue);background:var(--light);color:var(--blue)}
 .privacy-buttons .button[aria-pressed="true"]{background:var(--light);border-color:var(--blue)}
+.privacy-buttons .button[data-cookie-choice="accept"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.privacy-buttons .button[data-cookie-choice="accept"]:hover{background:#1849c7;border-color:#1849c7;color:#fff}
 .privacy-buttons .button:disabled{opacity:.65;cursor:wait}
 .privacy-error{color:#9c2637;font-size:12px;margin:5px 0 0}
 .cookie-settings-link{display:block;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;line-height:1.6}
