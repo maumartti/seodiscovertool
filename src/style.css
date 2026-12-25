@@ -604,3 +604,29 @@ body{padding-bottom:var(--privacy-banner-height,0px)}
 @media(max-width:380px){.privacy-banner{padding-inline:10px}.privacy-buttons{gap:8px}.privacy-buttons .button.secondary{padding:7px 8px}}
 .footer .cookie-settings-link{font-size:13px;margin:8px 0;color:#b8c8e3}
 .footer .cookie-settings-link:hover{color:#fff}
+
+/* Support form and direct contact options. */
+.contact-page{max-width:1120px}
+.contact-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:30px}
+.contact-form-card{margin:0;padding:30px;min-width:0}
+.contact-form-card h2{margin:0 0 24px;font-size:24px}
+.contact-fields{display:grid;gap:18px}
+.contact-fields label{display:grid;gap:8px}
+.contact-fields input,.contact-fields textarea{width:100%;font:inherit}
+.contact-fields textarea{resize:vertical;min-height:130px}
+.contact-privacy{font-size:13px!important;color:var(--muted);line-height:1.6}
+.contact-form-card a,.contact-address{color:var(--blue);font-weight:650;overflow-wrap:anywhere}
+.contact-channels{display:grid;gap:16px}
+.contact-channels .contact-card{margin:0;padding:24px;min-width:0;gap:16px}
+.contact-channels .contact-card>div{min-width:0}
+.contact-channels .contact-card h2{font-size:19px}
+.contact-email-card{background:linear-gradient(135deg,#fff,#edf4ff);border-color:var(--line)}
+.contact-email-card .contact-icon{background:#e2eeff;color:var(--blue)}
+.contact-address{display:inline-block;margin-top:12px;font-size:15px}
+.contact-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.contact-status{font-size:14px!important;line-height:1.5;margin-bottom:0}
+.contact-status:empty{display:none}
+.contact-status[data-state=success]{color:#087c54;background:#eaf8ef;border:1px solid #c5e8d4;padding:12px;border-radius:8px}
+.contact-status[data-state=error]{color:#9d3040;background:#fff0f1;border:1px solid #f2cbd1;padding:12px;border-radius:8px}
+.footer-email{overflow-wrap:anywhere}
+@media(max-width:850px){.contact-layout{grid-template-columns:1fr}.contact-form-card{padding:22px}.contact-channels .contact-card{padding:20px}}

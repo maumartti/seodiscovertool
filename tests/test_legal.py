@@ -35,6 +35,7 @@ class LegalTest(unittest.TestCase):
                 self.assertTrue({f'#section-{i}' for i in range(1, 9)} <= p.links)
                 self.assertIn(url('contact', lang), p.links)
                 self.assertIn(url(other, lang), p.links)
+                self.assertIn("mailto:hello@seodiscovertool.com", p.links)
                 self.assertNotIn('maumartti@gmail.com', html)
                 self.assertNotIn('Beta terms', html)
                 if slug == 'privacy':

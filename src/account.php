@@ -5,6 +5,7 @@ require_once __DIR__.'/analytics.php';
 require_once __DIR__.'/privacy.php';
 require_once __DIR__.'/tool-usage.php';
 require_once __DIR__.'/budget.php';
+require_once __DIR__.'/mailer.php';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function accountReply(int $code,array $data): never {http_response_code($code);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);exit;}
@@ -21,7 +22,7 @@ function verifyMail(array $user,string $locale): bool {
     $token=bin2hex(random_bytes(32));$q=accountDb()->prepare('UPDATE users SET verify_hash=?,verify_until=? WHERE id=?');
     $q->execute([hash('sha256',$token),time()+86400,(int)$user['id']]);
     $url=SEO_ORIGIN.'/account.php?action=verify&token='.$token.'&lang='.$locale;
-    return function_exists('mail')&&@mail($user['email'],'Verify your SEO Discover Tool email',"Confirm your email:\n".$url."\n\nIf you did not create an account, ignore this email.",'From: SEO Discover Tool <noreply@seodiscovertool.com>');
+    return seoSendAccountEmail($user['email'],$locale,'verify',$url);
 }
 try {
     if(!privacyAnalyticsAllowed())privacyClearVisitorCookie();
@@ -44,7 +45,7 @@ try {
             $info=oauthRequest('https://openidconnect.googleapis.com/v1/userinfo',null,$token['access_token']);
             $email=validEmail($info['email']??null);$sub=$info['sub']??null;
             if(!$email||!is_string($sub)||$sub===''||strlen($sub)>255||($info['email_verified']??false)!==true)accountRedirect($bad);
-            $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();
+            $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();$newGoogleAccount=false;
             if($user){
                 if($user['email']!==$email)accountRedirect($bad); // never transfer owner privilege after an email change
             }else{
@@ -53,10 +54,12 @@ try {
                 if(!registrationAllowed())accountRedirect(accountPage($locale).'?notice=slow_down');
                 $name=is_string($info['name']??null)?substr($info['name'],0,200):$email;
                 $db->prepare('INSERT INTO users(email,name,google_sub,verified,created) VALUES(?,?,?,1,?)')->execute([$email,$name,$sub,gmdate('c')]);
-                $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();
+                $q=$db->prepare('SELECT * FROM users WHERE google_sub=?');$q->execute([$sub]);$user=$q->fetch();$newGoogleAccount=true;
             }
             if(!$user||roleFor($user)==='blocked')accountRedirect($bad);
-            $user=autoApproveVerified($user);signInUser((int)$user['id']);accountRedirect(safeReturn($oauth['return'],$locale));
+            $user=autoApproveVerified($user);signInUser((int)$user['id']);session_write_close();
+            if($newGoogleAccount)seoSendAccountEmail($user['email'],$locale,'welcome');
+            accountRedirect(safeReturn($oauth['return'],$locale));
         }
         if($action==='verify'){
             $token=$_GET['token']??'';
@@ -65,7 +68,7 @@ try {
             $q=$db->prepare('SELECT id FROM users WHERE verify_hash=? AND verify_until>=?');$q->execute([$hash,$now]);$id=$q->fetchColumn();
             $q=$db->prepare('UPDATE users SET verified=1,verify_hash=NULL,verify_until=NULL WHERE verify_hash=? AND verify_until>=?');
             $q->execute([$hash,$now]);$ok=$q->rowCount()===1;
-            if($ok&&$id){$q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$id]);if($verified=$q->fetch())autoApproveVerified($verified);}
+            if($ok&&$id){$q=$db->prepare('SELECT * FROM users WHERE id=?');$q->execute([(int)$id]);if($verified=$q->fetch()){autoApproveVerified($verified);session_write_close();if(roleFor($verified)!=='blocked')seoSendAccountEmail($verified['email'],$locale,'welcome');}}
             accountRedirect(accountPage($locale).'?notice='.($ok?'verified':'verify_failed'));
         }
         $user=accountUser();
@@ -118,7 +121,7 @@ try {
         if(!$email||!is_string($name)||trim($name)===''||strlen($name)>200||!is_string($pass)||strlen($pass)<12||strlen($pass)>72||$email===adminEmail())accountFail(400,'invalid_registration');
         $q=$db->prepare('SELECT id FROM users WHERE email=?');$q->execute([$email]);if($q->fetch())accountFail(409,'account_exists');
         $db->prepare('INSERT INTO users(email,name,password_hash,marketing,created) VALUES(?,?,?,?,?)')->execute([$email,trim($name),password_hash($pass,PASSWORD_DEFAULT),($in['marketing']??false)===true?1:0,gmdate('c')]);
-        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();$sent=verifyMail($user,$locale);
+        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();session_write_close();$sent=verifyMail($user,$locale);
         accountReply(200,['ok'=>true,'user'=>publicAccount($user),'mail_sent'=>$sent]);
     }
     if($action==='login'){
@@ -135,7 +138,7 @@ try {
     if($action==='resend'){
         if($user['verified'])accountFail(400,'invalid');
         if(!authLimit('resend',(string)$user['id'],3))accountFail(429,'slow_down');
-        accountReply(200,['ok'=>true,'mail_sent'=>verifyMail($user,$locale)]);
+        session_write_close();accountReply(200,['ok'=>true,'mail_sent'=>verifyMail($user,$locale)]);
     }
     if($action==='marketing'){
         $db->prepare('UPDATE users SET marketing=? WHERE id=?')->execute([($in['marketing']??false)===true?1:0,(int)$user['id']]);accountReply(200,['ok'=>true]);

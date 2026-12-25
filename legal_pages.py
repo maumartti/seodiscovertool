@@ -4,10 +4,10 @@ from cookie_banner import cookie_settings_button
 
 # The user confirmed SEO Discover Tool as the company name; a registered
 # legal name/suffix and business address have not yet been supplied.
-UPDATED_ISO = '2026-12-24'
+UPDATED_ISO = '2026-12-25'
 LEGAL = {
 'en': {
-'date': 'Last updated: December 24, 2026',
+'date': 'Last updated: December 25, 2026',
 'contact': 'Contact support',
 'terms': ('Terms of Service', 'These terms govern access to the service operated by SEO Discover Tool, including its website, accounts, research reports and browser-based utilities. By using the service you agree to these terms. If you do not agree, do not use it.', [
 ('1. Accounts and eligibility', 'You must be at least 18 and legally able to accept these terms. If acting for an organization, you must be authorized to do so. Keep your account credentials secure, provide accurate information and tell us if you suspect unauthorized access. Do not share or sell your account.'),
@@ -31,7 +31,7 @@ LEGAL = {
 ]),
 },
 'es': {
-'date': 'Última actualización: 24 de diciembre de 2026',
+'date': 'Última actualización: 25 de diciembre de 2026',
 'contact': 'Contactar con soporte',
 'terms': ('Términos de servicio', 'Estos términos regulan el acceso al servicio de SEO Discover Tool, la empresa operadora del sitio web, las cuentas, los informes y las utilidades del navegador. Al utilizar el servicio aceptas estas condiciones. Si no estás de acuerdo, no lo utilices.', [
 ('1. Cuentas y requisitos', 'Debes tener al menos 18 años y capacidad legal para aceptar estos términos. Si actúas en nombre de una organización, debes contar con autorización. Protege tus credenciales, facilita información veraz y avísanos si sospechas un acceso no autorizado. No compartas ni vendas tu cuenta.'),
@@ -55,7 +55,7 @@ LEGAL = {
 ]),
 },
 'de': {
-'date': 'Zuletzt aktualisiert: 24. Dezember 2026',
+'date': 'Zuletzt aktualisiert: 25. Dezember 2026',
 'contact': 'Support kontaktieren',
 'terms': ('Nutzungsbedingungen', 'Diese Bedingungen gelten für die Website, Konten, Rechercheberichte und Browser-Tools von SEO Discover Tool. Mit der Nutzung akzeptieren Sie diese Bedingungen. Wenn Sie nicht einverstanden sind, nutzen Sie den Dienst nicht.', [
 ('1. Konten und Voraussetzungen', 'Sie müssen mindestens 18 Jahre alt und geschäftsfähig sein. Wenn Sie für eine Organisation handeln, benötigen Sie deren Zustimmung. Geben Sie korrekte Informationen an, schützen Sie Ihre Zugangsdaten und melden Sie unbefugten Zugriff. Konten dürfen nicht geteilt oder verkauft werden.'),
@@ -79,7 +79,7 @@ LEGAL = {
 ]),
 },
 'fr': {
-'date': 'Dernière mise à jour : 24 décembre 2026',
+'date': 'Dernière mise à jour : 25 décembre 2026',
 'contact': 'Contacter l’assistance',
 'terms': ('Conditions d’utilisation', 'Ces conditions régissent le site, les comptes, les rapports et les outils navigateur de SEO Discover Tool. En utilisant le service, vous les acceptez. Si vous ne les acceptez pas, n’utilisez pas le service.', [
 ('1. Comptes et conditions d’accès', 'Vous devez avoir au moins 18 ans et la capacité juridique de contracter. Si vous agissez pour une organisation, vous devez y être autorisé. Fournissez des informations exactes, protégez vos identifiants et signalez tout accès suspect. Ne partagez ni ne vendez votre compte.'),
@@ -103,7 +103,7 @@ LEGAL = {
 ]),
 },
 'it': {
-'date': 'Ultimo aggiornamento: 24 dicembre 2026',
+'date': 'Ultimo aggiornamento: 25 dicembre 2026',
 'contact': 'Contatta l’assistenza',
 'terms': ('Termini di servizio', 'Questi termini regolano il sito, gli account, i report e gli strumenti browser di SEO Discover Tool. Utilizzando il servizio accetti queste condizioni. Se non le accetti, non utilizzare il servizio.', [
 ('1. Account e requisiti', 'Devi avere almeno 18 anni e capacità giuridica di accettare i termini. Se agisci per un’organizzazione, devi essere autorizzato. Fornisci dati corretti, proteggi le credenziali e segnala sospetti accessi non autorizzati. Non condividere né vendere l’account.'),
@@ -127,7 +127,7 @@ LEGAL = {
 ]),
 },
 'pt': {
-'date': 'Última atualização: 24 de dezembro de 2026',
+'date': 'Última atualização: 25 de dezembro de 2026',
 'contact': 'Falar com o suporte',
 'terms': ('Termos de serviço', 'Estes termos regem o site, as contas, os relatórios e as ferramentas de navegador do SEO Discover Tool. Ao usar o serviço, você aceita estas condições. Se não concordar, não utilize o serviço.', [
 ('1. Contas e requisitos', 'Você deve ter pelo menos 18 anos e capacidade legal para aceitar os termos. Se atuar em nome de uma organização, deve estar autorizado. Forneça informações corretas, proteja suas credenciais e comunique suspeitas de acesso indevido. Não compartilhe nem venda sua conta.'),
@@ -174,6 +174,7 @@ def legal_document(slug, lang, url):
         f'<p class="lead">{esc(intro)}</p></header>'
         f'<nav class="legal-contents" aria-label="{esc(title)}"><ul>{contents}</ul></nav>{paragraphs}'
         f'<div class="legal-actions"><a class="button" href="{url("contact", lang)}">{esc(locale["contact"])}</a>'
+        '<a class="legal-related" href="mailto:hello@seodiscovertool.com">hello@seodiscovertool.com</a>'
         f'<a class="legal-related" href="{url(other, lang)}">{esc(legal_title(other, lang))}</a>'
         + (cookie_settings_button(lang) if slug == "privacy" else "") + "</div>"
         + ('<p class="legal-attribution"><a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP geolocation by DB-IP</a></p>' if slug == 'privacy' else '')

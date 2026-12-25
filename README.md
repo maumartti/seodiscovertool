@@ -112,3 +112,28 @@ FROM search_cache GROUP BY cache_type;
 ### Tool popularity and provider requests
 
 The private owner dashboard includes per-tool daily analytics, broken down by guests/no plan, Free and Pro, with today, last 7 days, last 30 days and all-time periods. A tool request means a returned tool result or a real attempted provider request, not navigation, demo results, rejected input or quota denials. The owner is excluded (the global spend ledger still includes all actual billed requests). A domain report may make multiple provider requests; provider calls are counted when dispatched, even on provider failures. Fully cached reports and reused provider sections are separate counters. Website contact lookups are counted separately from Maps searches. Browser-only tools send just the whitelisted tool identifier on successful trusted submissions, subject to bot heuristics and a network rate limit; the text, URLs and outputs stay in the browser. Only daily aggregate counts, not visitor identities or searched terms, are stored in `tool_usage_daily`. Earlier usage cannot be attributed to individual tools, so tracking starts with this update.
+
+### Support mailbox and transactional emails
+
+The contact form and account emails use authenticated, TLS-verified SMTP from the
+public support address. The password belongs only in the server's private
+`/etc/seodiscovertool/smtp.json` (root:www-data, 0640). Do not put credentials in
+the repository, deployment command line, or document root. Configure it
+interactively:
+
+```bash
+cd /opt/seodiscovertool
+sudo python3 setup_mail.py
+sudo bash deploy.sh
+sudo -u www-data php8.3 test_mail.php YOUR_TEST_EMAIL es
+```
+
+The default provider is GoDaddy Professional Email using SMTP over TLS, port
+465. For a Microsoft 365 mailbox with authenticated SMTP permitted, configure
+`setup_mail.py --provider m365` instead. SMTP acceptance is not a guarantee of
+inbox delivery; check the recipient mailbox and spam folder. The form delivers
+only to the support mailbox. Email registrations receive a verification link
+and, on first verification, a welcome message. New Google accounts receive a
+welcome message after successful registration. Messages are best-effort;
+verification can be requested again. The test sends a welcome email without
+creating a user or using SEO credits.

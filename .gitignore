@@ -3,3 +3,4 @@
 *.credentials
 *.secret
 __pycache__/
+smtp.json

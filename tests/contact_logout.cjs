@@ -4,8 +4,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
   const html=fs.readFileSync('public/'+prefix+'contact/index.html','utf8');
   assert.match(html,/href="https:\/\/wa\.me\/59891403253"/);
   assert.match(html,/id="nav-logout" hidden/);
+  assert.match(html,/id="contact-form"/);
+  assert.match(html,/href="mailto:hello@seodiscovertool.com"/);
+  assert.match(html,/name="message"/);
   assert.match(html,new RegExp('href="/'+prefix+'contact/"'));
   const home=fs.readFileSync('public/'+prefix+'index.html','utf8');
+  assert.match(home,/href="mailto:hello@seodiscovertool.com"/);
   assert.match(home,new RegExp('href="/'+prefix+'contact/"'));
  }
  let user=null,clicked,requests=[];
