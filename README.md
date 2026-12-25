@@ -134,6 +134,8 @@ The default provider is GoDaddy Professional Email using SMTP over TLS, port
 inbox delivery; check the recipient mailbox and spam folder. The form delivers
 only to the support mailbox. Email registrations receive a verification link
 and, on first verification, a welcome message. New Google accounts receive a
-welcome message after successful registration. Messages are best-effort;
+welcome message after successful registration. Emails follow the localized page or
+saved language choice; otherwise the browser’s Accept-Language preferences
+choose a supported language, with English as fallback. Messages are best-effort;
 verification can be requested again. The test sends a welcome email without
 creating a user or using SEO credits.

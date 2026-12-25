@@ -32,7 +32,7 @@ try {
             if(!authLimit('oauth-start',accountNetwork(),20,600))accountRedirect(accountPage($locale).'?notice=slow_down');
             if(!oauthConfigured())accountRedirect(accountPage($locale).'?notice=google_unavailable');
             $state=bin2hex(random_bytes(32));$verifier=bin2hex(random_bytes(48));
-            $_SESSION['oauth']=['state'=>$state,'verifier'=>$verifier,'at'=>time(),'locale'=>$locale,'return'=>safeReturn($_GET['return']??null,$locale)];
+            $_SESSION['oauth']=['state'=>$state,'verifier'=>$verifier,'at'=>time(),'locale'=>$locale,'mail_locale'=>seoMailLocale($locale,$_GET['mail_lang']??null,(string)($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')),'return'=>safeReturn($_GET['return']??null,$locale)];
             $challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
             header('Location: https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>accountConfig('google.client-id'),'redirect_uri'=>SEO_ORIGIN.'/account.php','response_type'=>'code','scope'=>'openid email profile','state'=>$state,'code_challenge'=>$challenge,'code_challenge_method'=>'S256','prompt'=>'select_account']),true,302);exit;
         }
@@ -58,7 +58,7 @@ try {
             }
             if(!$user||roleFor($user)==='blocked')accountRedirect($bad);
             $user=autoApproveVerified($user);signInUser((int)$user['id']);session_write_close();
-            if($newGoogleAccount)seoSendAccountEmail($user['email'],$locale,'welcome');
+            if($newGoogleAccount)seoSendAccountEmail($user['email'],validLocale($oauth['mail_locale']??$locale),'welcome');
             accountRedirect(safeReturn($oauth['return'],$locale));
         }
         if($action==='verify'){
@@ -121,7 +121,7 @@ try {
         if(!$email||!is_string($name)||trim($name)===''||strlen($name)>200||!is_string($pass)||strlen($pass)<12||strlen($pass)>72||$email===adminEmail())accountFail(400,'invalid_registration');
         $q=$db->prepare('SELECT id FROM users WHERE email=?');$q->execute([$email]);if($q->fetch())accountFail(409,'account_exists');
         $db->prepare('INSERT INTO users(email,name,password_hash,marketing,created) VALUES(?,?,?,?,?)')->execute([$email,trim($name),password_hash($pass,PASSWORD_DEFAULT),($in['marketing']??false)===true?1:0,gmdate('c')]);
-        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();session_write_close();$sent=verifyMail($user,$locale);
+        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();session_write_close();$sent=verifyMail($user,seoMailLocale($locale,$in['mail_lang']??null,(string)($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')));
         accountReply(200,['ok'=>true,'user'=>publicAccount($user),'mail_sent'=>$sent]);
     }
     if($action==='login'){
@@ -138,7 +138,7 @@ try {
     if($action==='resend'){
         if($user['verified'])accountFail(400,'invalid');
         if(!authLimit('resend',(string)$user['id'],3))accountFail(429,'slow_down');
-        session_write_close();accountReply(200,['ok'=>true,'mail_sent'=>verifyMail($user,$locale)]);
+        session_write_close();accountReply(200,['ok'=>true,'mail_sent'=>verifyMail($user,seoMailLocale($locale,$in['mail_lang']??null,(string)($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')))]);
     }
     if($action==='marketing'){
         $db->prepare('UPDATE users SET marketing=? WHERE id=?')->execute([($in['marketing']??false)===true?1:0,(int)$user['id']]);accountReply(200,['ok'=>true]);

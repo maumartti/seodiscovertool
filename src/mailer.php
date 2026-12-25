@@ -68,6 +68,22 @@ function seoMailSend(string $to,string $subject,string $plain,?string $html=null
     finally{if($ch!==null&&$ch!==false)curl_close($ch);if(is_resource($stream))fclose($stream);}
 }
 
+/**
+ * Respect a localized page or explicit selection, then the normal browser
+ * language preferences. No IP lookup, tracking cookie or external API.
+ */
+function seoMailLocale(mixed $pageLocale,mixed $preference,string $accepted=''): string {
+    $supported=['en','es','de','fr','it','pt'];
+    if(in_array($pageLocale,$supported,true)&&$pageLocale!=='en')return $pageLocale;
+    if(in_array($preference,$supported,true))return $preference;
+    $best='en';$bestWeight=0.0;
+    foreach(explode(',',substr($accepted,0,2048)) as $part){
+        if(!preg_match('/^\s*([a-z]{2})(?:-[a-z0-9]{1,8})*(?:\s*;\s*q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?))?\s*$/iD',$part,$m))continue;
+        $code=strtolower($m[1]);$weight=isset($m[2])?(float)$m[2]:1.0;
+        if(in_array($code,$supported,true)&&$weight>$bestWeight){$best=$code;$bestWeight=$weight;}
+    }
+    return $best;
+}
 function seoMailCopy(string $locale): array {
     $copy=[
         'en'=>['Verify your email address','Welcome to SEO Discover Tool','Thanks for joining SEO Discover Tool!','Confirm your email to finish creating your account. This link is valid for 24 hours.','Verify my email','Your account is ready to explore. Discover keywords, analyze domains, compare competitors and find local SEO opportunities. Available searches depend on your plan and availability.','Explore SEO tools','If you did not create this account, you can ignore this message.','Need help? Reply to this email.'],

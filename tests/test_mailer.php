@@ -13,6 +13,12 @@ checkMail(seoMailConfig()['url']==='smtps://smtpout.secureserver.net:465','Titan
 file_put_contents($temp.'/smtp.json',json_encode(['password'=>'fixture-only','provider'=>'m365']));
 checkMail(seoMailConfig()['url']==='smtp://smtp.office365.com:587','Microsoft TLS');
 checkMail(seoMailAddress("a@example.org\r\nBcc: other@example.org")===null,'header injection rejected');
+checkMail(seoMailLocale('en',null,'es-MX,es;q=0.9,en;q=0.8')==='es','regional browser locale');
+checkMail(seoMailLocale('en',null,'ja,pt-BR;q=0.8,en;q=0.6')==='pt','fallback to supported browser locale');
+checkMail(seoMailLocale('en','en','es-MX,es;q=0.9')==='en','manual English wins');
+checkMail(seoMailLocale('fr','es','pt-BR')==='fr','localized page wins');
+checkMail(seoMailLocale('en',null,'en;q=0.3,de-DE;q=0.9,fr;q=0.5')==='de','respect browser quality values');
+checkMail(seoMailLocale('en',null,'es;q=0,xx;q=1,de;q=invalid')==='en','unsupported, rejected and malformed language');
 foreach(['en','es','de','fr','it','pt'] as $locale){
     $welcome=seoAccountEmail($locale,'welcome');
     $link=SEO_ORIGIN.($locale==='en'?'':'/'.$locale).'/#tools';
