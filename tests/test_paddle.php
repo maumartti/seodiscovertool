@@ -23,3 +23,19 @@ $p['tax_mode']='external';ensure(!paddlePriceValid($p,['price_id'=>$price]),'Tax
 ensure(paddleEligible(['environment'=>'sandbox','tester_email'=>'test@example.com'],['email'=>'test@example.com','verified'=>1]),'Sandbox tester');
 ensure(!paddleEligible(['environment'=>'sandbox','tester_email'=>'test@example.com'],['email'=>'other@example.com','verified'=>1]),'Sandbox restricted');
 echo "PASS: Paddle signature, fixed USD monthly price, transaction binding and sandbox access\n";
+// Environment-selective configuration: staging a live key never switches checkout.
+$tmp=sys_get_temp_dir().'/sdt-paddle-'.bin2hex(random_bytes(8));mkdir($tmp,0700);
+define('SEO_CONFIG',$tmp);
+try{
+    $sandbox=['environment'=>'sandbox','price_id'=>$price,'api_key'=>'pdl_sdbx_apikey_fixture','client_token'=>'test_fixture','webhook_secret'=>'sandbox-fixture-not-real','tester_email'=>'test@example.com'];
+    $live=['environment'=>'live','price_id'=>$price,'api_key'=>'pdl_live_apikey_fixture','client_token'=>'live_fixture','webhook_secret'=>'live-fixture-not-real'];
+    file_put_contents($tmp.'/paddle.json',json_encode($sandbox));
+    file_put_contents($tmp.'/paddle-live.json',json_encode($live));
+    ensure(paddleConfig()['environment']==='sandbox','Staging does not enable live');
+    ensure(paddleConfig('live')['environment']==='live','Live webhook can read staged credentials');
+    touch($tmp.'/paddle-live.enabled');
+    ensure(paddleConfig()['environment']==='live','Explicit live marker');
+    ensure(paddleConfig('sandbox')['environment']==='sandbox','Sandbox webhook remains isolated');
+    ensure(paddleConfig('other')===null,'Unknown environment rejected');
+}finally{foreach(glob($tmp.'/*') as $file)unlink($file);rmdir($tmp);}
+echo "PASS: isolated sandbox/live configuration and activation switch\n";

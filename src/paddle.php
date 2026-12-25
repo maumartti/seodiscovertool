@@ -7,7 +7,7 @@ function billingReply(int $status,array $data): never {
     http_response_code($status);echo json_encode($data,JSON_INVALID_UTF8_SUBSTITUTE);exit;
 }
 try{
-    $c=paddleConfig();$user=accountUser();$action=$_GET['action']??'status';$method=$_SERVER['REQUEST_METHOD']??'';
+    $c=paddleConfig();$user=accountUser();$action=$_GET['action']??'status';if(!is_string($action)||!in_array($action,['status','start','confirm','portal'],true))billingReply(404,['ok'=>false,'error'=>'not_found']);$method=$_SERVER['REQUEST_METHOD']??'';
     if(!$c||!$user||!paddleEligible($c,$user))billingReply(403,['ok'=>false,'error'=>'billing_unavailable']);
     if(!authLimit('billing-'.$action,(string)$user['id'],$action==='status'?60:8,60))billingReply(429,['ok'=>false,'error'=>'slow_down']);
     session_write_close();$db=accountDb();
@@ -20,6 +20,9 @@ try{
     if($action==='start'){
         if($c['environment']==='live'&&roleFor($user)==='pro'&&!$order)billingReply(409,['ok'=>false,'error'=>'already_pro']);
         billingReply(200,['ok'=>true]+paddleStart($db,$c,$user));
+    }
+    if($action==='confirm'&&$order){
+        billingReply(200,['ok'=>true]+paddleReconcileOrder($db,$c,$order));
     }
     if($action==='portal'&&paddleId($order['customer_id']??null,'ctm')){
         $data=paddleApi($c,'/customers/'.$order['customer_id'].'/portal-sessions', ['subscription_ids'=>[$order['subscription_id']]]);

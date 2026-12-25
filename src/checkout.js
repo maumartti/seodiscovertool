@@ -22,7 +22,7 @@
   if(polling)return;polling=true;start.hidden=true;setStatus('pending');
   for(let i=0;i<6;i++){
    await new Promise(r=>setTimeout(r,3000));
-   try{const d=await request('status');if(d.state==='completed'&&d.paid_until>Date.now()/1000){render(d);polling=false;return;}}catch{}
+   try{const d=await request(i===1||i===4?'confirm':'status',i===1||i===4);if(d.state==='completed'&&d.paid_until>Date.now()/1000){render(d);polling=false;return;}}catch{}
   }
   setStatus('verifying');polling=false;
  }
@@ -65,5 +65,5 @@
   try{const d=await request('portal',true);const u=new URL(d.url);if(u.protocol!=='https:'||!/(^|\.)paddle\.(com|net)$/.test(u.hostname))throw Error();location.assign(u.href);}
   catch{setStatus('unavailable');}finally{seoButtonLoading(portal,false);}
  });
- (async()=>{try{config=await request('status');$('paddle-test').hidden=config.environment!=='sandbox';render(config);}catch{setStatus('unavailable');}})();
+ (async()=>{try{config=await request('status');$('paddle-test').hidden=config.environment!=='sandbox';render(config);if(config.state==='open'){try{render(await request('confirm',true));}catch{}}}catch{setStatus('unavailable');}})();
 })();

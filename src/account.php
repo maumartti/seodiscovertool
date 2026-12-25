@@ -95,8 +95,11 @@ try {
         if(!authLimit('status-network',accountNetwork(),180,60))accountFail(429,'slow_down');
         $guest=$user?null:['remaining'=>guestRemaining(guestIdentity(),gmdate('Y-m-d')),'limit'=>GUEST_TRIAL_QUERIES];
         $public=$user?publicAccount($user):null;
-        if($public){try{$c=paddleConfig();if($c&&paddleEligible($c,$user))$public['billing']=$c['environment'];}catch(Throwable $e){/* Existing free accounts still work. */}}
-        accountReply(200,['ok'=>true,'user'=>$public,'guest'=>$guest,'google'=>oauthConfigured()]);
+        $billingLive=false;
+        try{$c=paddleConfig();$billingLive=($c['environment']??null)==='live';
+            if($public&&$c&&paddleEligible($c,$user))$public['billing']=$c['environment'];
+        }catch(Throwable $e){/* Existing free accounts still work. */}
+        accountReply(200,['ok'=>true,'user'=>$public,'guest'=>$guest,'google'=>oauthConfigured(),'billing_live'=>$billingLive]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST'||!originAllowed()||!str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json'))accountFail(403,'forbidden');
     $body=file_get_contents('php://input',false,null,0,8193);$in=is_string($body)&&strlen($body)<=8192?json_decode($body,true):null;

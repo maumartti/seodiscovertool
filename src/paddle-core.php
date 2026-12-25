@@ -2,18 +2,20 @@
 declare(strict_types=1);
 // Paddle Billing. Server-only configuration; never expose API keys or webhook secrets.
 const PADDLE_MONTHLY_CENTS=1799;
-function paddleConfig(): ?array {
-    $file=SEO_CONFIG.'/paddle.json';
+function paddleConfig(?string $environment=null): ?array {
+    // Existing sandbox notifications retain their own credentials after launch.
+    $environment??=is_file(SEO_CONFIG.'/paddle-live.enabled')?'live':'sandbox';
+    if(!in_array($environment,['sandbox','live'],true))return null;
+    $file=SEO_CONFIG.($environment==='live'?'/paddle-live.json':'/paddle.json');
     if(!is_file($file))return null;
     $c=json_decode((string)@file_get_contents($file),true);
-    if(!is_array($c)||!in_array($c['environment']??null,['sandbox','live'],true)||
+    if(!is_array($c)||($c['environment']??null)!==$environment||
        !paddleId($c['price_id']??null,'pri')||
        !is_string($c['api_key']??null)||!str_starts_with($c['api_key'],$c['environment']==='sandbox'?'pdl_sdbx_apikey_':'pdl_live_apikey_')||
        !is_string($c['client_token']??null)||!str_starts_with($c['client_token'],$c['environment']==='sandbox'?'test_':'live_')||
        !is_string($c['webhook_secret']??null)||strlen($c['webhook_secret'])<16||
        ($c['environment']==='sandbox'&&!filter_var($c['tester_email']??'',FILTER_VALIDATE_EMAIL)))
         throw new RuntimeException('Invalid billing configuration');
-    if($c['environment']==='live'&&!is_file(SEO_CONFIG.'/paddle-live.enabled'))throw new RuntimeException('Live billing is not enabled');
     return $c;
 }
 function paddleId(mixed $id,string $prefix): bool {
@@ -72,6 +74,7 @@ function paddleOrderView(?array $order): array {
       'can_manage'=>paddleId($order['customer_id']??null,'ctm'),'transaction_id'=>($order['status']??'')==='open'?$order['transaction_id']:null];
 }
 function paddleStart(PDO $db,array $c,array $user): array {
+    if($c['environment']==='live'&&is_file(SEO_CONFIG.'/paddle-purchases.paused'))throw new RuntimeException('New purchases paused',409);
     // The only source of prices is the private server configuration.
     $price=paddleApi($c,'/prices/'.$c['price_id']);
     if(!paddlePriceValid($price,$c))throw new RuntimeException('Billing price configuration does not match the monthly USD plan',409);
@@ -89,7 +92,7 @@ function paddleStart(PDO $db,array $c,array $user): array {
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
     try {
-        $t=paddleApi($c,'/transactions',['items'=>[['price_id'=>$c['price_id'],'quantity'=>1]],'currency_code'=>'USD','collection_mode'=>'automatic','custom_data'=>['sdt_order'=>$ref]]);
+        $t=paddleApi($c,'/transactions',['items'=>[['price_id'=>$c['price_id'],'quantity'=>1]],'currency_code'=>'USD','collection_mode'=>'automatic','custom_data'=>['sdt_order'=>$ref,'sdt_terms'=>'2026-12-25']]);
         if(!paddleId($t['id']??null,'txn')||($t['custom_data']['sdt_order']??null)!==$ref||!in_array($t['status']??null,['draft','ready'],true))throw new RuntimeException('Unexpected transaction');
         $q=$db->prepare("UPDATE paddle_orders SET transaction_id=?,status='open',updated_at=? WHERE reference=? AND status='creating'");
         $q->execute([$t['id'],time(),$ref]);
@@ -139,19 +142,15 @@ function paddleOrderFromEvent(PDO $db,array $c,array $data): ?array {
     $sub=$data['subscription_id']??$data['id']??null;
     return paddleId($sub,'sub')?paddleBySubscription($db,$sub,$c['environment']):null;
 }
-function paddleProcess(PDO $db,array $c,array $event): void {
-    $type=$event['event_type']??'';$d=$event['data']??null;
-    if(!is_array($d))throw new RuntimeException('Invalid event');
+function paddleRecordCompleted(PDO $db,array $c,array $order,array $t): void {
     $env=$c['environment'];
-    if($type==='transaction.completed'){
-        $order=paddleOrderFromEvent($db,$c,$d);if(!$order)return;
-        // Fetch the authoritative completed transaction rather than a browser assertion.
-        if(!paddleId($d['id']??null,'txn'))throw new RuntimeException('Invalid transaction id');
-        $t=paddleApi($c,'/transactions/'.$d['id']);
         if(!paddlePaidTransaction($t,$order))throw new RuntimeException('Transaction does not match purchase');
+        $sub=paddleApi($c,'/subscriptions/'.$t['subscription_id']);
+        if(($sub['id']??null)!==$t['subscription_id']||($sub['customer_id']??null)!==$t['customer_id']||($sub['custom_data']['sdt_order']??null)!==$order['reference'])throw new RuntimeException('Subscription does not match purchase');
+        $subStatus=$sub['status']??'';
+        if(!in_array($subStatus,['active','past_due','paused','canceled','trialing'],true))throw new RuntimeException('Invalid subscription status');
         $until=paddleTime($t['billing_period']['ends_at']??null);
         if(!$until){
-            $sub=paddleApi($c,'/subscriptions/'.$t['subscription_id']);
             $until=paddleTime($sub['current_billing_period']['ends_at']??null);
             $start=paddleTime($sub['current_billing_period']['starts_at']??null);
             $billed=paddleTime($t['billed_at']??$t['created_at']??null);
@@ -162,12 +161,33 @@ function paddleProcess(PDO $db,array $c,array $event): void {
         try{
             paddleLockUser($db,(int)$order['user_id']);$order=paddleLookup($db,$order['reference'],$env);
             if(!paddlePaidTransaction($t,$order))throw new RuntimeException('Purchase changed');
-            $db->prepare("UPDATE paddle_orders SET transaction_id=COALESCE(transaction_id,?),subscription_id=?,customer_id=?,status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'completed' END WHERE reference=?")->execute([$t['id'],$t['subscription_id'],$t['customer_id'],$order['reference']]);
+            $db->prepare("UPDATE paddle_orders SET transaction_id=COALESCE(transaction_id,?),subscription_id=?,customer_id=?,subscription_status=?,status=CASE WHEN ?='canceled' OR status='cancelled' THEN 'cancelled' ELSE 'completed' END WHERE reference=?")->execute([$t['id'],$t['subscription_id'],$t['customer_id'],$subStatus,$subStatus,$order['reference']]);
             $q=$db->prepare(databaseIsMysql($db)?'INSERT INTO paddle_receipts(transaction_id,environment,order_reference,paid_until) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE transaction_id=transaction_id':'INSERT INTO paddle_receipts(transaction_id,environment,order_reference,paid_until) VALUES(?,?,?,?) ON CONFLICT(environment,transaction_id) DO NOTHING');
             $q->execute([$t['id'],$env,$order['reference'],$until]);
             paddleRefreshAccess($db,paddleLookup($db,$order['reference'],$env));$db->commit();
         }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+function paddleReconcileOrder(PDO $db,array $c,array $order): array {
+    // Read-only provider query, no new charge. Used if delivery is delayed.
+    if($order['status']==='open'&&paddleId($order['transaction_id']??null,'txn')){
+        $t=paddleApi($c,'/transactions/'.$order['transaction_id']);
+        if(($t['status']??null)==='completed')paddleRecordCompleted($db,$c,$order,$t);
+        elseif(($t['status']??null)==='canceled')$db->prepare("UPDATE paddle_orders SET status='cancelled',updated_at=? WHERE reference=? AND status='open'")->execute([time(),$order['reference']]);
+    }
+    return paddleOrderView(paddleLookup($db,$order['reference'],$c['environment']));
+}
+function paddleProcess(PDO $db,array $c,array $event): void {
+    $type=$event['event_type']??'';$d=$event['data']??null;
+    if(!is_array($d))throw new RuntimeException('Invalid event');
+    $env=$c['environment'];
+    if($type==='transaction.completed'){
+        $order=paddleOrderFromEvent($db,$c,$d);if(!$order)return;
+        if(!paddleId($d['id']??null,'txn'))throw new RuntimeException('Invalid transaction id');
+        // A signed event is only a trigger; verify status against the Paddle API.
+        $t=paddleApi($c,'/transactions/'.$d['id']);
+        paddleRecordCompleted($db,$c,$order,$t);
     }elseif(str_starts_with($type,'subscription.')){
+
         if(!paddleId($d['id']??null,'sub'))return;
         $order=paddleOrderFromEvent($db,$c,$d);if(!$order)return;
         $sub=paddleApi($c,'/subscriptions/'.$d['id']);
@@ -188,6 +208,8 @@ function paddleProcess(PDO $db,array $c,array $event): void {
         if(!paddleId($d['id']??null,'adj'))return;
         $a=paddleApi($c,'/adjustments/'.$d['id']);
         if(!in_array($a['action']??null,['refund','chargeback'],true)||($a['status']??null)!=='approved'||!paddleId($a['transaction_id']??null,'txn'))return;
+        // Do not revoke a full month for tax corrections or partial goodwill refunds.
+        if($a['action']==='refund'&&($a['type']??null)!=='full'&&!(count($a['items']??[])===1&&($a['items'][0]['type']??null)==='full'))return;
         $t=paddleApi($c,'/transactions/'.$a['transaction_id']);$order=paddleOrderFromEvent($db,$c,$t);if(!$order)return;
         if(!paddlePaidTransaction($t,$order))return;
         $db->beginTransaction();

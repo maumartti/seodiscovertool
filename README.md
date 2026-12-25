@@ -184,3 +184,39 @@ Live payment is not enabled by this setup; Paddle seller and domain
 verification, production price and credentials, legal purchase/refund
 conditions, and end-to-end tests must be completed before a live activation.
 Never copy sandbox identifiers or notification secrets into a live setup.
+
+### Paddle Billing — production
+
+After confirming seller identity, domain and payout configuration in Live,
+create the same SaaS product and price **in Live**, with USD 17.99 monthly,
+tax inclusive, no trials or localized price overrides, and quantity 1–1.
+Keep the public recurring price and purchase/refund conditions consistent.
+Set the Live default payment link to https://seodiscovertool.com/checkout/.
+Create a separate Live client-side token and API key with the permissions
+listed for Sandbox above plus read access to checkout settings. Create a
+Live webhook destination at
+https://seodiscovertool.com/paddle-webhook.php?environment=live
+with the same platform events as Sandbox.
+
+On the server, as root:
+
+```sh
+cd /opt/seodiscovertool
+git pull origin main && bash deploy.sh
+php8.3 verify_paddle.php
+python3 setup_paddle.py --live
+```
+
+The verification command checks existing sandbox transactions without
+charging or creating another transaction. Live setup requires a confirmed
+sandbox payment, validates the Live price and default checkout URL, and
+tests the signed webhook before enabling production. Enter only the Live
+credentials into its private prompts. Sandbox and Live orders and secrets
+stay separate. Access requires verified billing data; sandbox never grants
+Live Pro. Use the Paddle customer portal to manage or cancel subscriptions.
+
+To stop new purchases temporarily without disrupting existing subscription
+management or webhook processing, run
+`touch /etc/seodiscovertool/paddle-purchases.paused`.
+To resume purchases, remove that pause file. Monitor Paddle notification
+delivery and payment state; do not remove the Live marker to pause purchases.
