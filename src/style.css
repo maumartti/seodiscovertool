@@ -557,3 +557,19 @@
 .admin-tool-api{color:#a56916;font-weight:700}.admin-tool-cache{color:#16835d;font-weight:700}
 .admin-tool-usage>.subtle{margin-top:12px}
 @media(max-width:800px){.admin-tool-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.admin-tool-usage .admin-card-head{flex-wrap:wrap}}
+
+/* Readable legal documents, consistent with the rest of the workspace. */
+.legal-document{max-width:960px;margin:0 auto;padding:52px 28px 72px}
+.legal-header{padding-bottom:24px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.legal-header h1{margin:0 0 10px;line-height:1.14;letter-spacing:-.035em}
+.legal-header .legal-date{color:var(--muted);font-size:14px;margin:0 0 20px}
+.legal-header .lead{max-width:none;margin:0;line-height:1.75}
+.legal-contents{border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:16px 22px;margin:0 0 34px}
+.legal-contents ul{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px;margin:0;padding:0}
+.legal-contents a,.legal-related,.legal-attribution a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.legal-section{scroll-margin-top:105px;margin:0 0 30px}
+.legal-section h2{font-size:21px;line-height:1.4;margin:0 0 9px;letter-spacing:-.025em}
+.legal-section p{line-height:1.8;margin:0;color:var(--ink)}
+.legal-actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px;border-top:1px solid var(--line);padding-top:24px}
+.legal-attribution{font-size:13px;color:var(--muted);margin:22px 0 0}
+@media(max-width:600px){.legal-document{padding:32px 20px 48px}.legal-contents ul{grid-template-columns:1fr}.legal-section{scroll-margin-top:82px}.legal-section h2{font-size:19px}}

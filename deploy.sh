@@ -57,6 +57,7 @@ GEO_DB=/var/cache/seodiscovertool/ip-country.sqlite
 python3 sync_geoip.py --output "$GEO_DB" || echo "Country lookup unavailable; visits will show unknown country."
 if [ -f "$GEO_DB" ]; then chown root:www-data "$GEO_DB"; chmod 0640 "$GEO_DB"; fi
 SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 build.py
+SEO_FLAGS_DIR="$FLAGS_CACHE" SEO_LOCATIONS_FILE="$CONFIG/locations.json" SEO_HEIWORK_DEMO_FILE="$STATE/heiwork-demo.json" python3 tests/test_legal.py
 install -d -m 0750 -o www-data -g www-data "$STATE"
 install -d -m 0700 -o www-data -g www-data "$STATE/sessions"
 touch "$STATE/database-migration.lock"
