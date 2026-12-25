@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/auth.php';
 require_once __DIR__.'/analytics.php';
+require_once __DIR__.'/privacy.php';
 require_once __DIR__.'/tool-usage.php';
 require_once __DIR__.'/budget.php';
 header('Cache-Control: no-store');
@@ -23,6 +24,7 @@ function verifyMail(array $user,string $locale): bool {
     return function_exists('mail')&&@mail($user['email'],'Verify your SEO Discover Tool email',"Confirm your email:\n".$url."\n\nIf you did not create an account, ignore this email.",'From: SEO Discover Tool <noreply@seodiscovertool.com>');
 }
 try {
+    if(!privacyAnalyticsAllowed())privacyClearVisitorCookie();
     authSession();$db=accountDb();$action=$_GET['action']??(isset($_GET['state'])&&(isset($_GET['code'])||isset($_GET['error']))?'callback':'status');$locale=validLocale($_GET['lang']??'en');
     if($_SERVER['REQUEST_METHOD']==='GET'){
         if($action==='google'){
@@ -96,13 +98,13 @@ try {
     if(!is_array($in))accountFail(400,'invalid');$action=$in['action']??'';$locale=validLocale($in['lang']??'en');$user=accountUser();
     if($action==='activity'){
         session_write_close();
-        try{if(authLimit('activity-network',accountNetwork(),240,600))analyticsRecord($in,$user);}catch(Throwable $e){error_log('SEO analytics: '.get_class($e));}
+        try{if(privacyAnalyticsAllowed()&&authLimit('activity-network',accountNetwork(),240,600))analyticsRecord($in,$user);}catch(Throwable $e){error_log('SEO analytics: '.get_class($e));}
         accountReply(200,['ok'=>true]);
     }
     if($action==='tool_usage'){
         $tool=$in['tool']??null;$plan=$user?roleFor($user):'guest';if($plan==='pending')$plan='guest';session_write_close();
         // Browser tools send only a whitelisted tool identifier, never their input/output.
-        if(in_array($tool,TOOL_USAGE_BROWSER,true)&&in_array($plan,TOOL_USAGE_PLANS,true)){
+        if(privacyAnalyticsAllowed()&&in_array($tool,TOOL_USAGE_BROWSER,true)&&in_array($plan,TOOL_USAGE_PLANS,true)){
             try{
                 if(!analyticsIsAutomated(analyticsIp(accountIp()),(string)($_SERVER['HTTP_USER_AGENT']??''))&&authLimit('tool-usage-network',accountNetwork(),120,600))
                     toolUsageRecord($db,$tool,$plan,gmdate('Y-m-d'));

@@ -7,6 +7,8 @@ require __DIR__.'/../src/auth.php';
 require __DIR__.'/../src/analytics.php';
 function check(bool $v,string $name):void {if(!$v){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
 file_put_contents($temp.'/admin.email','owner@example.com');
+file_put_contents($temp.'/guest.hash-key',str_repeat('a',64));
+$_COOKIE[PRIVACY_COOKIE]=privacyToken('accept',time());
 file_put_contents($temp.'/crawler-ranges.json',json_encode(['66.249.64.0/27','2001:4860:4801:10::/64']));
 $browser='Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36';
 check(analyticsIsAutomated('192.178.4.196',$browser)&&analyticsIsAutomated('192.178.4.197',$browser),'observed Googlebot network');
@@ -40,24 +42,24 @@ $db->prepare('INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,?)')->execute(
 $db->prepare('INSERT INTO `usage`(user_id,day,queries) VALUES(?,?,?)')->execute([2,'2026-11-01',2]);
 $db->prepare('INSERT INTO `usage`(user_id,day,queries,micros) VALUES(?,?,?,?)')->execute([1,$day,12,150000]);
 // The owner previously appeared as a guest, then signed in; identified rows must disappear.
-recordAnalyticsVisit('h2:owner-new','8.8.8.8',null,'/',true,$now-40);
-recordAnalyticsVisit('h2:owner-new','8.8.8.8',1,'/account/',true,$now-20);
-recordAnalyticsVisit('h2:owner-new','8.8.8.8',1,'/account/',false,$now-10);
+recordAnalyticsVisit('h3:owner-new','8.8.8.8',null,'/',true,$now-40);
+recordAnalyticsVisit('h3:owner-new','8.8.8.8',1,'/account/',true,$now-20);
+recordAnalyticsVisit('h3:owner-new','8.8.8.8',1,'/account/',false,$now-10);
 $ad=analyticsDb();
-check((int)$ad->query("SELECT COUNT(*) FROM visitors WHERE visitor='h2:owner-new'")->fetchColumn()===0,'owner activity not recorded');
-check((int)$ad->query("SELECT COUNT(*) FROM visitor_days WHERE visitor='h2:owner-new'")->fetchColumn()===0,'owner guest preview removed after sign-in');
+check((int)$ad->query("SELECT COUNT(*) FROM visitors WHERE visitor='h3:owner-new'")->fetchColumn()===0,'owner activity not recorded');
+check((int)$ad->query("SELECT COUNT(*) FROM visitor_days WHERE visitor='h3:owner-new'")->fetchColumn()===0,'owner guest preview removed after sign-in');
 // Simulate old data created by the previous version.
 $ad->prepare('INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?)')->execute(['legacy-owner','8.8.8.8','US',1,$now-60,$now-5,'/account/',6]);
 $ad->prepare('INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?)')->execute([$day,'legacy-owner','US',6]);
 $ad->prepare('INSERT INTO user_activity(user_id,last_seen) VALUES(?,?)')->execute([1,$now-5]);
-recordAnalyticsVisit('h2:old','8.8.8.8',null,'/',true,$now-31*86400);
-recordAnalyticsVisit('h2:offline','8.8.8.8',3,'/',true,$now-301);
-recordAnalyticsVisit('h2:guest','8.8.8.8',null,'/',true,$now-120);
-recordAnalyticsVisit('h2:guest','8.8.8.8',2,'/account/',false,$now-110);
-recordAnalyticsVisit('h2:signed','8.8.8.8',null,'/',true,$now-60);
+recordAnalyticsVisit('h3:old','8.8.8.8',null,'/',true,$now-31*86400);
+recordAnalyticsVisit('h3:offline','8.8.8.8',3,'/',true,$now-301);
+recordAnalyticsVisit('h3:guest','8.8.8.8',null,'/',true,$now-120);
+recordAnalyticsVisit('h3:guest','8.8.8.8',2,'/account/',false,$now-110);
+recordAnalyticsVisit('h3:signed','8.8.8.8',null,'/',true,$now-60);
 // Old analytics entries may be bots and must never inflate any traffic metric.
-$ad->prepare('INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?)')->execute(['legacy-bot','192.178.4.196','US',null,$now-90,$now-1,'/',5]);
-$ad->prepare('INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?)')->execute([$day,'legacy-bot','US',5]);
+$ad->prepare('INSERT INTO visitors(visitor,ip,country,user_id,first_seen,last_seen,path,views) VALUES(?,?,?,?,?,?,?,?)')->execute(['h2:legacy-bot','192.178.4.196','US',null,$now-90,$now-1,'/',5]);
+$ad->prepare('INSERT INTO visitor_days(day,visitor,country,views) VALUES(?,?,?,?)')->execute([$day,'h2:legacy-bot','US',5]);
 $d=analyticsDashboard($db,$now);
 check($d['summary']['online']===2&&$d['summary']['signed_online']===1,'five minute active sessions');
 check($d['summary']['registered']===2&&$d['summary']['pro']===1&&$d['summary']['queries_today']===3,'account metrics');
@@ -76,5 +78,5 @@ check($r['total']===1&&$r['users'][0]['queries_today']===3&&$r['users'][0]['quer
 check(analyticsUserRows($db,1,'pro',$now)['total']===1&&analyticsUserRows($db,1,'pending',$now)['total']===0,'owner excluded from customer filters');
 check(isset($r['users'][0]['spend_month']),'admin spend column');
 check(!array_key_exists('google_sub',$r['users'][0])&&!array_key_exists('password_hash',$r['users'][0]),'no credential leak');
-check((int)$ad->query("SELECT COUNT(*) FROM visitors WHERE visitor='legacy-bot'")->fetchColumn()===1,'old traffic retained privately but not counted');
+check((int)$ad->query("SELECT COUNT(*) FROM visitors WHERE visitor='h2:legacy-bot'")->fetchColumn()===1,'old traffic retained privately but not counted');
 echo "PASS: filtered human-like analytics, countries, real activity window, retention, user queries and registration series\n";

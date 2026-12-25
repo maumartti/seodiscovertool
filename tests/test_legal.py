@@ -38,7 +38,7 @@ class LegalTest(unittest.TestCase):
                 self.assertNotIn('maumartti@gmail.com', html)
                 self.assertNotIn('Beta terms', html)
                 if slug == 'privacy':
-                    for name in ['SEODISCOVERSESSID', 'SDT_TRIAL', 'SDT_VISIT', 'DataForSEO', 'DB-IP', '90', '30']:
+                    for name in ['SEODISCOVERSESSID', 'SDT_TRIAL', 'SDT_VISIT', 'SDT_PRIVACY', '180', 'DataForSEO', 'DB-IP', '90', '30']:
                         self.assertIn(name, html)
     def test_navigation_and_account(self):
         for lang in LANGUAGES:

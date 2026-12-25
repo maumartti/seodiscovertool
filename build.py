@@ -5,12 +5,13 @@ from html import escape as h
 import shutil, json, os, hashlib
 from example_results import example_panel
 from legal_pages import legal_document, legal_title
+from cookie_banner import cookie_banner, cookie_settings_button
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/'public'
 DOMAIN='https://seodiscovertool.com'
 LANGUAGES={'en':'English','es':'Español','de':'Deutsch','fr':'Français','it':'Italiano','pt':'Português'}
 # Version the frontend assets so an older browser cache cannot hide newly available languages.
-ASSET_VERSION=hashlib.sha256(b''.join((ROOT/f).read_bytes() for f in ('src/locale.js','src/loading.js','src/app.js','src/account.js','src/admin.js','src/activity.js','src/charts.js','src/style.css','src/google-g.svg','translations.tsv'))).hexdigest()[:12]
+ASSET_VERSION=hashlib.sha256(b''.join((ROOT/f).read_bytes() for f in ('src/locale.js','src/loading.js','src/app.js','src/account.js','src/admin.js','src/activity.js','src/privacy.js','src/charts.js','src/style.css','src/google-g.svg','translations.tsv'))).hexdigest()[:12]
 FLAG_DIRS=[ROOT/'src'/'flags']
 if os.environ.get('SEO_FLAGS_DIR'):
  FLAG_DIRS.append(Path(os.environ['SEO_FLAGS_DIR']))
@@ -87,10 +88,10 @@ def nav(l,slug):
 def footer(l):
  x=lambda a,b:t(a,b,l)
  def links(items):return ''.join(f'<a href="{url(s,l)}">{h(n)}</a>' for s,n in items)
- return f'<footer class="footer"><div class="wrap"><div class="footergrid"><div>{brand(l)}<p>{x("Practical SEO tools to discover keywords and improve your website.","Herramientas SEO prácticas para descubrir palabras clave y mejorar tu sitio.")}</p></div><div><h3>{x("Keyword research","Investigación SEO")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[:6]])}</div><div><h3>{x("Free tools","Herramientas gratis")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[6:]])}</div><div><h3>{x("Company","Información")}</h3>{links([("about",x("About","Acerca de")),("contact",x("Contact","Contacto")),("privacy",legal_title("privacy",l)),("terms",legal_title("terms",l))])}</div></div><div class="footbottom"><span>© 2026 SEO Discover Tool</span><span>{x("Built for people who want to rank smarter.","Creado para quienes quieren posicionar mejor.")}</span></div></div></footer>'
+ return f'<footer class="footer"><div class="wrap"><div class="footergrid"><div>{brand(l)}<p>{x("Practical SEO tools to discover keywords and improve your website.","Herramientas SEO prácticas para descubrir palabras clave y mejorar tu sitio.")}</p></div><div><h3>{x("Keyword research","Investigación SEO")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[:6]])}</div><div><h3>{x("Free tools","Herramientas gratis")}</h3>{links([(a[0],t(a[3],a[4],l)) for a in TOOLS[6:]])}</div><div><h3>{x("Company","Información")}</h3>{links([("about",x("About","Acerca de")),("contact",x("Contact","Contacto")),("privacy",legal_title("privacy",l)),("terms",legal_title("terms",l))])}{cookie_settings_button(l)}</div></div><div class="footbottom"><span>© 2026 SEO Discover Tool</span><span>{x("Built for people who want to rank smarter.","Creado para quienes quieren posicionar mejor.")}</span></div></div></footer>'
 def shell(l,slug,title,desc,body):
  alternates=''.join(f'<link rel="alternate" hreflang="{locale}" href="{DOMAIN+url(slug,locale)}">' for locale in LANGUAGES)
- return f'''<!doctype html><html lang="{l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{h(title)}</title><meta name="description" content="{h(desc)}">{"<meta name=robots content=noindex>" if slug=="account" else ""}<link rel="canonical" href="{DOMAIN+url(slug,l)}">{alternates}<link rel="alternate" hreflang="x-default" href="{DOMAIN+url(slug,'en')}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{DOMAIN+url(slug,l)}"><meta name="theme-color" content="#235de4"><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/style.css?v={ASSET_VERSION}"><script src="/assets/locale.js?v={ASSET_VERSION}"></script><script defer src="/assets/i18n-{l}.js?v={ASSET_VERSION}"></script><script defer src="/assets/charts.js?v={ASSET_VERSION}"></script><script defer src="/assets/loading.js?v={ASSET_VERSION}"></script><script defer src="/assets/app.js?v={ASSET_VERSION}"></script><script defer src="/assets/admin.js?v={ASSET_VERSION}"></script><script defer src="/assets/account.js?v={ASSET_VERSION}"></script><script defer src="/assets/activity.js?v={ASSET_VERSION}"></script></head><body>{nav(l,slug)}{body}{footer(l)}</body></html>'''
+ return f'''<!doctype html><html lang="{l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{h(title)}</title><meta name="description" content="{h(desc)}">{"<meta name=robots content=noindex>" if slug=="account" else ""}<link rel="canonical" href="{DOMAIN+url(slug,l)}">{alternates}<link rel="alternate" hreflang="x-default" href="{DOMAIN+url(slug,'en')}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{DOMAIN+url(slug,l)}"><meta name="theme-color" content="#235de4"><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/style.css?v={ASSET_VERSION}"><script src="/assets/locale.js?v={ASSET_VERSION}"></script><script defer src="/assets/i18n-{l}.js?v={ASSET_VERSION}"></script><script defer src="/assets/charts.js?v={ASSET_VERSION}"></script><script defer src="/assets/loading.js?v={ASSET_VERSION}"></script><script defer src="/assets/privacy.js?v={ASSET_VERSION}"></script><script defer src="/assets/app.js?v={ASSET_VERSION}"></script><script defer src="/assets/admin.js?v={ASSET_VERSION}"></script><script defer src="/assets/account.js?v={ASSET_VERSION}"></script><script defer src="/assets/activity.js?v={ASSET_VERSION}"></script></head><body>{nav(l,slug)}{body}{footer(l)}{cookie_banner(l,url("privacy",l),legal_title("privacy",l),ico("logo"))}</body></html>'''
 def write(l,slug,title,desc,body):
  dest=OUT/url(slug,l).strip('/')/'index.html'; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_text(shell(l,slug,title,desc,body),encoding='utf-8')
 def cards(l,items):
@@ -208,8 +209,8 @@ def build():
  flags_out=OUT/'assets'/'flags'; flags_out.mkdir(exist_ok=True)
  for name,source in FLAG_FILES.items(): shutil.copy2(source,flags_out/name)
  shutil.copy2(ROOT/'src'/'flags'/'LICENSE',flags_out/'LICENSE')
- for f in ['style.css','locale.js','loading.js','app.js','account.js','admin.js','activity.js','charts.js','favicon.svg','google-g.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
- for f in ['api.php','database.php','search-cache.php','tool-usage.php','budget.php','domain-report.php','local-leads.php','local-contacts.php','auth.php','analytics.php','account.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
+ for f in ['style.css','locale.js','loading.js','app.js','account.js','admin.js','activity.js','privacy.js','charts.js','favicon.svg','google-g.svg']:shutil.copy2(ROOT/'src'/f,OUT/'assets'/f)
+ for f in ['api.php','database.php','search-cache.php','tool-usage.php','budget.php','domain-report.php','local-leads.php','local-contacts.php','auth.php','analytics.php','privacy.php','privacy-preferences.php','account.php','.htaccess']:shutil.copy2(ROOT/'src'/f,OUT/f)
  (OUT/'assets'/'locations.json').write_text(json.dumps(LOCATIONS,ensure_ascii=False),encoding='utf-8')
  paths=[]
  for l in LANGUAGES:

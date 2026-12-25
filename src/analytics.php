@@ -3,10 +3,11 @@ declare(strict_types=1);
 // Private first-party operational analytics. No third-party visitor requests.
 if(!defined('SEO_GEO_DB'))define('SEO_GEO_DB','/var/cache/seodiscovertool/ip-country.sqlite');
 if(!defined('SEO_CRAWLER_RANGES'))define('SEO_CRAWLER_RANGES',SEO_CONFIG.'/crawler-ranges.json');
-// IDs from the previous, unvalidated pageview system have no prefix. Keep
-// that history until regular retention expires, but exclude it from human metrics.
-const ANALYTICS_HUMAN_PREFIX='h2:';
-const ANALYTICS_HUMAN_SQL="visitor LIKE 'h2:%'";
+require_once __DIR__.'/privacy.php';
+// Only sessions created after affirmative consent are included in the panel.
+// Earlier identifiers remain private until normal retention expires.
+const ANALYTICS_HUMAN_PREFIX='h3:';
+const ANALYTICS_HUMAN_SQL="visitor LIKE 'h3:%'";
 const ANALYTICS_ONLINE_SECONDS=300;
 const ANALYTICS_IP_RETENTION=2592000; // 30 days
 const ANALYTICS_DAILY_RETENTION=90;
@@ -81,13 +82,15 @@ function analyticsOwnerId(PDO $accounts): int {
     $q->execute([$email]);return (int)$q->fetchColumn();
 }
 function analyticsExistingVisitor(): ?string {
+    if(!privacyAnalyticsAllowed())return null;
     $token=$_COOKIE['SDT_VISIT']??'';
     if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))return null;
     $secret=accountConfig('guest.hash-key');
     if(!preg_match('/^[a-f0-9]{64}$/D',$secret))throw new RuntimeException('Analytics key is unavailable');
-    return ANALYTICS_HUMAN_PREFIX.substr(hash_hmac('sha256','analytics:human-v2:'.$token,$secret),0,61);
+    return ANALYTICS_HUMAN_PREFIX.substr(hash_hmac('sha256','analytics:consent-v1:'.$token,$secret),0,61);
 }
 function analyticsVisitor(): string {
+    if(!privacyAnalyticsAllowed())throw new RuntimeException('Analytics consent required');
     $visitor=analyticsExistingVisitor();if($visitor!==null)return $visitor;
     $token=bin2hex(random_bytes(32));
     setcookie('SDT_VISIT',$token,['expires'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
@@ -123,6 +126,7 @@ function analyticsPath(mixed $path): string {
 function analyticsPrune(PDO $db,int $now): void {
     $db->prepare('DELETE FROM visitors WHERE last_seen<?')->execute([$now-ANALYTICS_IP_RETENTION]);
     $db->prepare('DELETE FROM visitor_days WHERE day<?')->execute([gmdate('Y-m-d',$now-ANALYTICS_DAILY_RETENTION*86400)]);
+    $db->prepare('DELETE FROM user_activity WHERE last_seen<?')->execute([$now-ANALYTICS_IP_RETENTION]);
 }
 function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $path,bool $pageview,int $now): void {
     $db=analyticsDb();
@@ -145,7 +149,7 @@ function recordAnalyticsVisit(string $visitor,string $ip,?int $userId,string $pa
 }
 function analyticsRecord(array $in,?array $user): void {
     $event=$in['event']??'';
-    if(!analyticsInteractionAllowed($in))return;
+    if(!privacyAnalyticsAllowed()||!analyticsInteractionAllowed($in))return;
     // A signed-in administrator never starts or updates a visitor session.
     if($user&&roleFor($user)==='admin'){
         $visitor=analyticsExistingVisitor();

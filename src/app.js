@@ -707,7 +707,7 @@ if(mode==='domain'){
  }
 }
 function recordBrowserToolUsage(tool,event){
- if(event.isTrusted!==true||document.visibilityState==='hidden'||globalThis.navigator?.webdriver===true||!['serp','meta','density','robots','sitemap'].includes(tool))return;
+ if(globalThis.SEOPrivacy?.analyticsAllowed()!==true||event.isTrusted!==true||document.visibilityState==='hidden'||globalThis.navigator?.webdriver===true||!['serp','meta','density','robots','sitemap'].includes(tool))return;
  fetch('/account.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'tool_usage',tool}),keepalive:true,credentials:'same-origin'}).catch(()=>{});
 }
 async function submit(e){

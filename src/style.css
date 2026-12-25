@@ -573,3 +573,28 @@
 .legal-actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px;border-top:1px solid var(--line);padding-top:24px}
 .legal-attribution{font-size:13px;color:var(--muted);margin:22px 0 0}
 @media(max-width:600px){.legal-document{padding:32px 20px 48px}.legal-contents ul{grid-template-columns:1fr}.legal-section{scroll-margin-top:82px}.legal-section h2{font-size:19px}}
+
+/* A non-blocking, first-party privacy choice. Both decisions have equal weight. */
+.privacy-banner[hidden],.privacy-error[hidden]{display:none!important}
+.privacy-banner{position:fixed;z-index:1000;right:24px;bottom:24px;width:min(560px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 65px #10254b35;padding:22px 24px;color:var(--navy)}
+.privacy-brand{display:flex;align-items:center;gap:12px}
+.privacy-brand .brandmark{width:44px;height:44px;flex:0 0 44px}
+.privacy-brand h2{font-size:21px;line-height:1.3;letter-spacing:-.5px;margin:0}
+.privacy-intro{font-size:14px;line-height:1.65;color:var(--muted);margin:14px 0}
+.privacy-intro a{color:var(--blue);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.privacy-details{border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px;padding:9px 12px}
+.privacy-details summary{cursor:pointer;font-weight:650;color:var(--navy)}
+.privacy-category{margin:10px 0 4px;padding-top:9px;border-top:1px solid var(--line)}
+.privacy-category p{color:var(--muted);margin:5px 0;line-height:1.55}
+.privacy-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:17px}
+.privacy-buttons .button.secondary{white-space:normal;text-align:center;justify-content:center;min-height:48px;padding:10px 12px;border-color:#9aafd2;color:var(--navy);font-size:13px;line-height:1.4;box-shadow:none}
+.privacy-buttons .button.secondary:hover{border-color:var(--blue);background:var(--light);color:var(--blue)}
+.privacy-buttons .button[aria-pressed="true"]{background:var(--light);border-color:var(--blue)}
+.privacy-buttons .button:disabled{opacity:.65;cursor:wait}
+.privacy-error{color:#9c2637;font-size:13px;margin:10px 0 0}
+.cookie-settings-link{display:block;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;line-height:1.6}
+.cookie-settings-link:hover{text-decoration:underline}
+.legal-actions .cookie-settings-link{color:var(--blue);text-decoration:underline}
+@media(max-width:600px){.privacy-banner{right:10px;bottom:10px;width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:17px 16px;border-radius:14px}.privacy-buttons{grid-template-columns:1fr;gap:9px}.privacy-buttons .button.secondary{min-height:43px}.privacy-brand h2{font-size:19px}.privacy-intro{font-size:13px}}
+.footer .cookie-settings-link{font-size:13px;margin:8px 0;color:#b8c8e3}
+.footer .cookie-settings-link:hover{color:#fff}

@@ -5,7 +5,7 @@
  if(typeof window==='undefined'||!document.addEventListener||globalThis.navigator?.webdriver===true)return;
  let last=0,ready=false,recorded=false,pending=null;
  function record(input){
-  if(document.visibilityState!=='visible')return;
+  if(document.visibilityState!=='visible'||globalThis.SEOPrivacy?.analyticsAllowed()!==true)return;
   if(!ready){pending=input;return}
   const now=Date.now();
   if(recorded&&now-last<60000)return;
@@ -16,6 +16,6 @@
  const start=()=>{ready=true;if(pending){record(pending);pending=null}};
  Promise.resolve(globalThis.SEOAccountReady).then(start,start);
  for(const type of ['pointerdown','keydown','wheel','touchstart']){
-  document.addEventListener(type,event=>{if(event.isTrusted===true)record(type)},{passive:true});
+  document.addEventListener(type,event=>{if(event.isTrusted===true&&!event.target?.closest?.('#privacy-banner,[data-cookie-settings]'))record(type)},{passive:true});
  }
 })();
