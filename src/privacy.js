@@ -21,14 +21,22 @@
  const error=document.getElementById('privacy-error'),title=document.getElementById('privacy-title');
  const buttons=Array.from(panel.querySelectorAll('[data-cookie-choice]'));
  let originalFocus=null;
+ // Keep the bottom of every page reachable above the fixed strip, including
+ // while translated text wraps or the cookie details are expanded.
+ function reserveSpace(){
+  const height=panel.hidden?0:Math.ceil(panel.getBoundingClientRect?.().height||0);
+  document.documentElement?.style?.setProperty('--privacy-banner-height',height+'px');
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(reserveSpace).observe(panel);
+ globalThis.addEventListener?.('resize',reserveSpace);
  function show(focus=false){
-  panel.hidden=false;
+  panel.hidden=false;reserveSpace();
   const current=choice();
   for(const button of buttons)button.setAttribute('aria-pressed',String(current===button.dataset.cookieChoice));
   if(focus){originalFocus=document.activeElement;title?.focus()}
  }
  function hide(){
-  panel.hidden=true;error.hidden=true;
+  panel.hidden=true;error.hidden=true;reserveSpace();
   if(originalFocus){originalFocus.focus?.();originalFocus=null}
  }
  function clearChoice(){

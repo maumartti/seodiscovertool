@@ -29,6 +29,9 @@ class CookieBanner(unittest.TestCase):
             for dep in ['app.js','activity.js']:
                 self.assertLess(paths.index('/assets/privacy.js'),paths.index('/assets/'+dep))
             self.assertTrue(all(COPY[lang]))
+            self.assertIn('>'+COPY[lang][3]+'</button>',shell(lang,'','title','description',''))
+        self.assertEqual(COPY['en'][3],'Accept cookies')
+        self.assertEqual(COPY['es'][3],'Aceptar cookies')
     def test_policy_control(self):
         from build import url
         for lang in LANGUAGES:
