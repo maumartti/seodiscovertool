@@ -47,6 +47,10 @@ def price_valid(p,price_id,live):
         and not p.get('unit_price_overrides'))
     return valid and (not live or p.get('quantity')=={'minimum':1,'maximum':1})
 
+def checkout_url_valid(settings):
+    url=settings.get('default_url') if isinstance(settings,dict) else None
+    return isinstance(url,str) and url.rstrip('/')==DEFAULT_URL.rstrip('/')
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--live',action='store_true',help='Configure and explicitly enable real monthly payments.')
@@ -80,7 +84,8 @@ def main():
         raise SystemExit('Price must be active, recurring monthly, 17.99 USD, tax inclusive, with no trial or country overrides, and quantity 1 for Live.')
     if live:
         s=api_get(base,c['api_key'],'/settings/checkout-url')
-        if s.get('default_url','').rstrip('/')!=DEFAULT_URL.rstrip('/'): raise SystemExit('Set your live default payment link to '+DEFAULT_URL)
+        if not checkout_url_valid(s):
+            raise SystemExit('Live default payment link is missing or different. In Paddle Live > Checkout > Checkout settings, save '+DEFAULT_URL+'. Real payments are NOT enabled.')
         # Stage the live config; the website remains sandbox-only until the final marker.
         private_write('paddle-live.json',json.dumps(c))
         # Check real HTTPS routing and HMAC validation without creating a transaction.
