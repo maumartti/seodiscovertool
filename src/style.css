@@ -641,3 +641,11 @@ body{padding-bottom:var(--privacy-banner-height,0px)}
 .checkout-summary p{margin:16px 0;line-height:1.55}.checkout-summary .button{width:100%;margin-top:12px}
 .checkout-payment{min-height:170px}.checkout-payment h2{margin-top:0}.paddle-payment-frame{width:100%;min-width:0}
 @media(max-width:760px){.checkout-layout{grid-template-columns:1fr}.checkout-workspace{padding:0 12px;margin-top:24px}.checkout-payment{padding:10px}.checkout-payment h2,.checkout-payment>p{padding:0 10px}}
+
+/* Itemized monthly pricing; the full recurring total remains prominent. */
+.checkout-breakdown{display:grid;gap:12px;margin:22px 0 16px}
+.checkout-breakdown>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.checkout-breakdown dt{color:#465975}.checkout-breakdown dd{margin:0;font-weight:750;color:#12284d;white-space:nowrap;font-variant-numeric:tabular-nums}
+.checkout-total{border-top:1px solid #cbd7eb;padding-top:16px}
+.checkout-total>span{font-size:14px;font-weight:650;color:#536785}
+.checkout-summary .checkout-tax-note{font-size:13px;margin-top:8px}

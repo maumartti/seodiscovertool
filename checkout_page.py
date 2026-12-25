@@ -9,15 +9,31 @@ COPY={
 'it': ('Passa a Pro', 'Abbonamento mensile sicuro', '17,99 USD / mese', 'Rinnovo automatico mensile fino alla disdetta. Il totale viene mostrato prima del pagamento.', 'Vai al pagamento', 'Gestisci abbonamento', 'Torna al mio account', 'Modalità test: nessun pagamento reale.', 'Pagamento di prova confermato. Il tuo account reale non è cambiato.', 'Pagamento confermato. Il tuo accesso Pro è pronto.', 'In attesa di conferma del pagamento…', 'Pagamento non disponibile. Accedi con un account abilitato o contatta il supporto.', 'Stiamo verificando il pagamento. Non pagare di nuovo. Controlla il tuo account tra poco.', 'Consulta i termini e l’informativa sulla privacy.'),
 'pt': ('Mude para Pro', 'Assinatura mensal segura', 'US$17,99 / mês', 'Renovação automática mensal até o cancelamento. O total é exibido antes do pagamento.', 'Iniciar pagamento', 'Gerenciar assinatura', 'Voltar à minha conta', 'Modo de teste: nenhuma cobrança real.', 'Pagamento de teste confirmado. Sua conta real não mudou de plano.', 'Pagamento confirmado. Seu acesso Pro está pronto.', 'Aguardando confirmação do pagamento…', 'Pagamento indisponível. Entre com uma conta habilitada ou fale com o suporte.', 'Estamos verificando o pagamento. Não pague novamente. Verifique sua conta em breve.', 'Consulte os termos e a política de privacidade.')
 }
+# The fee is a commercial pricing component, not a tax. Paddle remains the
+# source of jurisdiction-specific tax amounts and the total stays USD 17.99.
+BREAKDOWN={
+'en': ('Pro plan', 'Service fee', 'Total per month', 'Applicable taxes are included in the total; Paddle calculates them based on your location.', 'US$14.99', 'US$3.00'),
+'es': ('Plan Pro', 'Cargo de servicio', 'Total mensual', 'Los impuestos aplicables están incluidos en el total; Paddle los calcula según tu ubicación.', 'US$14.99', 'US$3.00'),
+'de': ('Pro-Tarif', 'Servicegebühr', 'Gesamt pro Monat', 'Anfallende Steuern sind im Gesamtbetrag enthalten; Paddle berechnet sie anhand deines Standorts.', '14,99 USD', '3,00 USD'),
+'fr': ('Offre Pro', 'Frais de service', 'Total par mois', 'Les taxes applicables sont incluses dans le total ; Paddle les calcule selon votre localisation.', '14,99 USD', '3,00 USD'),
+'it': ('Piano Pro', 'Costo di servizio', 'Totale mensile', 'Le imposte applicabili sono incluse nel totale; Paddle le calcola in base alla tua posizione.', '14,99 USD', '3,00 USD'),
+'pt': ('Plano Pro', 'Taxa de serviço', 'Total mensal', 'Os impostos aplicáveis estão incluídos no total; a Paddle os calcula de acordo com sua localização.', 'US$14,99', 'US$3,00')
+}
 def checkout_page(lang,url,legal_title):
     title, subtitle, price, renewal, start, manage, back, test, test_done, done, pending, unavailable, verifying, legal = map(escape,COPY[lang])
+    plan, fee, total, tax_note, base_price, service_price = map(escape,BREAKDOWN[lang])
     body=f"""<main class="checkout-workspace" id="paddle-checkout"
       data-test="{test}" data-test-done="{test_done}" data-done="{done}" data-pending="{pending}" data-unavailable="{unavailable}" data-verifying="{verifying}">
       <a class="checkout-back" href="{url('account',lang)}">← {back}</a>
       <h1>{title}</h1>
       <div class="checkout-layout">
       <section class="formcard checkout-summary"><span class="pill">Pro</span><h2>SEO Discover Pro</h2>
-      <div class="checkout-price">{price}</div><p>{renewal}</p>
+      <dl class="checkout-breakdown">
+        <div><dt>{plan}</dt><dd>{base_price}</dd></div>
+        <div><dt>{fee}</dt><dd>{service_price}</dd></div>
+      </dl>
+      <div class="checkout-total"><span>{total}</span><div class="checkout-price">{price}</div></div>
+      <p class="checkout-tax-note subtle">{tax_note}</p><p>{renewal}</p>
       <p class="subtle">{legal}</p><p><a href="{url('terms',lang)}">{escape(legal_title('terms',lang))}</a> · <a href="{url('privacy',lang)}">{escape(legal_title('privacy',lang))}</a></p>
       <p class="notice" id="paddle-test" hidden>{test}</p>
       <button class="button" type="button" id="paddle-start" hidden>{start}</button>
