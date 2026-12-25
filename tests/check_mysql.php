@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
-require __DIR__.'/../src/auth.php';
-require __DIR__.'/../src/analytics.php';
-require __DIR__.'/../src/search-cache.php';
+// Setup runs this script through stdin as www-data, while root reads the private checkout.
+$source=getenv('SDT_CHECK_WEBROOT')?:__DIR__.'/../src';
+require $source.'/auth.php';
+require $source.'/analytics.php';
+require $source.'/search-cache.php';
 try{
     $db=accountDb();
     if(!databaseIsMysql($db)||$db!==analyticsDb()||$db->query('SELECT DATABASE()')->fetchColumn()!=='seodiscovertool')throw new RuntimeException('Wrong database');

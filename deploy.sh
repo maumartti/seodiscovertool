@@ -24,7 +24,7 @@ STATE=/var/lib/seodiscovertool
 if [ -f "$STATE/mysql.enabled" ] && [ ! -f "$CONFIG/database.json" ]; then echo "MySQL was migrated but database.json is missing. Deployment stopped."; exit 1; fi
 if [ -f "$CONFIG/database.json" ]; then
   "$PHP_BIN" -r 'if(!extension_loaded("pdo_mysql")){fwrite(STDERR,"Install the PHP MySQL extension first.\n");exit(1);}'
-  runuser -u www-data -- "$PHP_BIN" -r 'require "src/database.php";try{$config=databaseConfig();if(!$config||!databaseMysql($config)->query("SELECT 1 FROM users LIMIT 1"))exit(1);}catch(Throwable $e){fwrite(STDERR,"MySQL database unavailable; deployment stopped.\n");exit(1);}'
+  (cd / && runuser -u www-data -- "$PHP_BIN" -r 'try{require $argv[1]."/database.php";$config=databaseConfig();if(!$config||!databaseMysql($config)->query("SELECT 1 FROM users LIMIT 1"))exit(1);}catch(Throwable $e){fwrite(STDERR,"MySQL database unavailable; deployment stopped.\n");exit(1);}' "$WEBROOT")
 fi
 if [ ! -s "$CONFIG/dataforseo.credentials" ]; then echo "Missing API credentials at $CONFIG/dataforseo.credentials"; exit 1; fi
 install -d -m 0750 -o root -g www-data "$CONFIG"

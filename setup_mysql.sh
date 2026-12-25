@@ -22,6 +22,11 @@ chmod 0660 "$STATE/database-migration.lock"
 # Serialize separate setup invocations, without blocking ordinary site traffic during schema import.
 exec 8>"$CONFIG/mysql-setup.lock"
 flock -n 8 || { echo "Ya se está ejecutando la configuración MySQL."; exit 1; }
+# Root opens the test file before switching to the web user. Includes are loaded
+# from the published webroot, not the intentionally private Git checkout.
+verify_mysql() {
+  (cd / && runuser -u www-data -- env SDT_CHECK_WEBROOT="$WEBROOT" "$PHP_BIN") < "$PWD/tests/check_mysql.php"
+}
 enable_cache() {
   local cache_config
   cache_config=$(mktemp "$CONFIG/.cache-enabled.XXXXXX")
@@ -33,7 +38,7 @@ enable_cache() {
 if [[ -e "$CONFIG/database.json" ]]; then
   echo "MySQL ya está activo. Actualizando las tablas sin modificar cuentas ni registros."
   "$MYSQL_BIN" --protocol=TCP --host=127.0.0.1 --port=3306 --user=root --password seodiscovertool < database/cache.sql
-  runuser -u www-data -- "$PHP_BIN" tests/check_mysql.php
+  verify_mysql
   enable_cache
   echo "Listo: caché SEO MySQL activado, sin borrar datos ni volver a migrar cuentas."
   exit 0
@@ -75,6 +80,6 @@ chown root:www-data "$CONFIG/database.json"
 chmod 0640 "$CONFIG/database.json"
 chmod 0644 "$STATE/mysql.enabled"
 # Verify the app can connect with its own limited account, rather than root.
-runuser -u www-data -- "$PHP_BIN" tests/check_mysql.php
+verify_mysql
 enable_cache
 echo "Listo: SEO Discover Tool usa MySQL/MariaDB en 127.0.0.1:3306, base seodiscovertool."
