@@ -58,7 +58,11 @@ try {
             }
             if(!$user||roleFor($user)==='blocked')accountRedirect($bad);
             $user=autoApproveVerified($user);signInUser((int)$user['id']);session_write_close();
-            if($newGoogleAccount)seoSendAccountEmail($user['email'],validLocale($oauth['mail_locale']??$locale),'welcome');
+            if($newGoogleAccount){
+                $mailLocale=validLocale($oauth['mail_locale']??$locale);
+                seoQueueRegistrationNotice($user,'google',$mailLocale,privacyAnalyticsAllowed()?analyticsCountry(analyticsIp(accountIp())):'');
+                seoSendAccountEmail($user['email'],$mailLocale,'welcome');
+            }
             accountRedirect(safeReturn($oauth['return'],$locale));
         }
         if($action==='verify'){
@@ -126,7 +130,10 @@ try {
         if(!$email||!is_string($name)||trim($name)===''||strlen($name)>200||!is_string($pass)||strlen($pass)<12||strlen($pass)>72||$email===adminEmail())accountFail(400,'invalid_registration');
         $q=$db->prepare('SELECT id FROM users WHERE email=?');$q->execute([$email]);if($q->fetch())accountFail(409,'account_exists');
         $db->prepare('INSERT INTO users(email,name,password_hash,marketing,created) VALUES(?,?,?,?,?)')->execute([$email,trim($name),password_hash($pass,PASSWORD_DEFAULT),($in['marketing']??false)===true?1:0,gmdate('c')]);
-        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();session_write_close();$sent=verifyMail($user,seoMailLocale($locale,$in['mail_lang']??null,(string)($_SERVER['HTTP_ACCEPT_LANGUAGE']??'')));
+        $id=(int)$db->lastInsertId();signInUser($id);$user=accountUser();session_write_close();
+        $mailLocale=seoMailLocale($locale,$in['mail_lang']??null,(string)($_SERVER['HTTP_ACCEPT_LANGUAGE']??''));
+        seoQueueRegistrationNotice($user,'email',$mailLocale,privacyAnalyticsAllowed()?analyticsCountry(analyticsIp(accountIp())):'');
+        $sent=verifyMail($user,$mailLocale);
         accountReply(200,['ok'=>true,'user'=>publicAccount($user),'mail_sent'=>$sent]);
     }
     if($action==='login'){

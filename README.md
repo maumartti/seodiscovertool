@@ -140,6 +140,22 @@ choose a supported language, with English as fallback. Messages are best-effort;
 verification can be requested again. The test sends a welcome email without
 creating a user or using SEO credits.
 
+New account creation also queues a Spanish notification to the private
+administrator address in `/etc/seodiscovertool/admin.email`, for Google and
+email signups only. Manual accounts are marked pending until verified. It
+includes account name, email, signup method, verification and
+access status, language, timestamp and optional approximate country code
+(only with analytics consent). Logins, resends, first email verification and
+the owner's signup do not generate duplicate notices. The notification is
+best effort with separate abuse limits (50/hour, 150/day); it never blocks
+registration or takes away verification/welcome mail quota. FPM finishes the
+web response first. To test only the administrator notice with fictitious
+account data, run:
+
+```bash
+php8.3 test_mail.php YOUR_ADMIN_EMAIL es registration
+```
+
 ### Paddle Billing — sandbox first
 
 The public plan price is USD 17.99 per month, inclusive of applicable tax. The

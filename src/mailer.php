@@ -117,3 +117,49 @@ function seoSendAccountEmail(string $to,string $locale,string $kind,?string $ver
         return seoMailSend($to,$message['subject'],$message['plain'],$message['html']);
     }catch(Throwable $e){error_log('SEO account mail: '.get_class($e));return false;}
 }
+
+/** Private Spanish notification for the configured owner, with no passwords,
+ * verification links, IP addresses or other sensitive authentication fields. */
+function seoRegistrationNotice(array $user,string $method,string $locale,string $country=''): ?array {
+    $to=seoMailAddress(adminEmail());$email=seoMailAddress($user['email']??null);
+    if(!$to||!$email||$to===$email||!in_array($method,['google','email'],true))return null;
+    $name=trim((string)preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u',' ',(string)($user['name']??'')));
+    if($name==='')$name='(sin nombre)';
+    $created=strtotime((string)($user['created']??''));
+    $verified=!empty($user['verified']);
+    $language=match(validLocale($locale)){'es'=>'Español','de'=>'Alemán','fr'=>'Francés','it'=>'Italiano','pt'=>'Portugués',default=>'Inglés'};
+    $lines=[
+        '¡Una persona se acaba de registrar en SEO Discover Tool!',
+        '',
+        'Nombre: '.$name,
+        'Correo: '.$email,
+        'Método: '.($method==='google'?'Google':'Correo electrónico'),
+        'Verificación: '.($verified?'Verificado':'Pendiente de verificar el correo'),
+        'Plan inicial: Free',
+        'Acceso: '.($verified&&!empty($user['approved'])?'Activo':'Pendiente'),
+        'Idioma: '.$language,
+        'Fecha: '.gmdate('d/m/Y H:i:s',$created===false?time():$created).' UTC',
+    ];
+    if(preg_match('/^[A-Z]{2}$/D',$country))$lines[]='País aproximado: '.$country;
+    $lines[]='';$lines[]='Panel de administración: '.SEO_ORIGIN.'/account/';
+    return ['to'=>$to,'subject'=>'¡Nuevo registro en SEO Discover Tool!','plain'=>implode("\n",$lines)];
+}
+
+/** Only call after a successful user INSERT. A login, resend or verification
+ * never queues this notice. Delivery is best effort and cannot fail a signup. */
+function seoQueueRegistrationNotice(array $user,string $method,string $locale,string $country=''): void {
+    try{
+        $notice=seoRegistrationNotice($user,$method,$locale,$country);
+        if($notice===null)return;
+        register_shutdown_function(static function()use($notice): void {
+            try{
+                // Avoid adding a second SMTP round-trip to the registration
+                // response for PHP-FPM; the user session is already closed.
+                ignore_user_abort(true);
+                if(function_exists('fastcgi_finish_request'))fastcgi_finish_request();
+                if(!seoMailConfig()||!authLimit('registration-notice-hour','service',50,3600)||!authLimit('registration-notice-day','service',150,86400))return;
+                seoMailSend($notice['to'],$notice['subject'],$notice['plain']);
+            }catch(Throwable $e){error_log('SEO registration notice: '.get_class($e));}
+        });
+    }catch(Throwable $e){error_log('SEO registration notice: '.get_class($e));}
+}

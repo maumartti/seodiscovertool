@@ -38,4 +38,16 @@ foreach(['header','verify'] as $invalid){
     catch(InvalidArgumentException $e){$caught=true;}
     checkMail($caught,'reject '.$invalid);
 }
-echo "PASS: private SMTP config, localized verification and welcome messages, contact MIME and header safety\n";
+file_put_contents($temp.'/admin.email','owner@example.org');
+$signup=['id'=>42,'name'=>"New user\nInjected label",'email'=>'person@example.org','created'=>'2026-12-25T21:00:00+00:00','verified'=>0,'approved'=>0,'password_hash'=>'secret-hash','google_sub'=>'secret-google-id','verify_hash'=>'secret-token','ip'=>'192.0.2.123'];
+$notice=seoRegistrationNotice($signup,'email','es','');
+checkMail($notice!==null&&$notice['to']==='owner@example.org','registration notice goes only to configured owner');
+checkMail(str_contains($notice['plain'],'Nombre: New user Injected label')&&str_contains($notice['plain'],'Correo: person@example.org'),'registration name and email, single-line name');
+checkMail(str_contains($notice['plain'],'Pendiente de verificar')&&str_contains($notice['plain'],'25/12/2026 21:00:00 UTC'),'pending email status and signup date');
+checkMail(!str_contains($notice['plain'],'País aproximado:')&&!str_contains($notice['plain'],'192.0.2.123')&&!str_contains($notice['plain'],'secret-'),'no unconsented country, IP, password hash or authentication identifiers');
+$notice=seoRegistrationNotice(array_replace($signup,['verified'=>1,'approved'=>1]),'google','en','US');
+checkMail(str_contains($notice['plain'],'Método: Google')&&str_contains($notice['plain'],'Verificación: Verificado')&&str_contains($notice['plain'],'Acceso: Activo')&&str_contains($notice['plain'],'País aproximado: US'),'verified Google signup and optional country');
+checkMail(seoRegistrationNotice(array_replace($signup,['email'=>'OWNER@example.org']),'google','es')===null,'owner excluded');
+checkMail(seoRegistrationNotice($signup,'login','en')===null,'not a registration');
+checkMail(!str_contains(seoRegistrationNotice($signup,'email','en',"US\nBcc: leak")['plain'],'País aproximado:'),'invalid country excluded');
+echo "PASS: private SMTP config, localized account messages, owner-only registration notices, contact MIME and header safety\n";
